@@ -40,7 +40,7 @@ import { applyLightingProfile, applyPreviewMode } from '/host/inklab/stage.js';
 import { connectWatch, selectPreviewEntry, start } from '/host/inklab/lifecycle.js';
 import { renderScenarioPicker, runScenario } from '/host/inklab/scenarios.js';
 import { wireConsole } from '/host/inklab/console.js';
-import { e2eShotReport, stampFor } from '/host/inklab/e2e.js';
+import { e2eShotReport, e2eShotSlice, stampFor } from '/host/inklab/e2e.js';
 import '/host/inklab/keyboard.js';
 
 // ── 自动化入口 ──────────────────────────────────────────────────────────
@@ -60,7 +60,7 @@ Object.assign(state, {
   press, sendInput, wake, snapshot, snapshotMatrix, runScenario, reload: start, selectEntry: selectPreviewEntry,
   startRecording: startStageRecording, stopRecording: stopStageRecording,
   recordingFormats: () => stageRecorder.formats(),
-  scenarioById: findScenario, stampFor, e2eShotReport, setLlm,
+  scenarioById: findScenario, stampFor, e2eShotReport, e2eShotSlice, setLlm,
   exportRun: buildRunEvidence, conformanceReport,
   setPreviewMode: applyPreviewMode, setLighting: applyLightingProfile,
   setTheme: applyUiTheme, setControlGroup: applyControlGroup,

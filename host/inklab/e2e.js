@@ -59,16 +59,26 @@ async function decodeImage(src) {
   return { width: d.width, height: d.height, data: d.data };
 }
 
-/**
- * 上一次 runScenario 的截图 vs 工程基线（<app>/e2e/baselines/<scenarioId>/）。
- * 比对在页面里做（canvas 解码 + shots.mjs 的像素 diff）；写基线不在这儿——
- * 页面落不了盘，accept 由 e2e runner 拿返回值里的 dataUrl 写文件。
- */
-export async function e2eShotReport(scenarioId) {
+/** 上一次 runScenario 的报告；场景对不上就抛（免得拿别的场景的图冒充）。 */
+function lastScenarioReport(scenarioId) {
   const report = state.lastScenario;
   if (!report || report.scenarioId !== scenarioId) {
     throw new Error(`先跑 ${scenarioId} 再要报告（lastScenario=${(report && report.scenarioId) || '无'}）`);
   }
+  return report;
+}
+
+/**
+ * 上一次 runScenario 的截图 vs 工程基线（<app>/e2e/baselines/<scenarioId>/）。
+ * 比对在页面里做（canvas 解码 + shots.mjs 的像素 diff）；写基线不在这儿——
+ * 页面落不了盘，accept 由 e2e runner 拿 dataUrl 写文件。
+ *
+ * `includeDataUrls: false` 时返回值不带 dataUrl（只给 dataUrlLength），由 runner 经
+ * e2eShotSlice 分片取：几十张 DPR2 截图一次塞进一条 CDP 响应会超过 Node WebSocket
+ * 的 4MiB 解压上限，整条 DevTools 连接被掐断。
+ */
+export async function e2eShotReport(scenarioId, { includeDataUrls = true } = {}) {
+  const report = lastScenarioReport(scenarioId);
   const scenario = findScenario(scenarioId);
   const stampInfo = stampFor(scenarioId);
   const baseDir = `e2e/baselines/${scenarioId}`;
@@ -118,7 +128,17 @@ export async function e2eShotReport(scenarioId) {
     stamp: stampInfo.stamp,
     stampParts: stampInfo.parts,
     hasBaselines: known.length > 0,
-    shots: shots.map(({ name, dataUrl, width, height }) => ({ name, dataUrl, width, height })),
+    shots: shots.map(({ name, dataUrl, width, height }) => (includeDataUrls
+      ? { name, dataUrl, width, height }
+      : { name, dataUrlLength: dataUrl.length, width, height })),
     baseline,
   };
+}
+
+/** 上一次 runScenario 里某张截图 dataUrl 的 [start, end) 片段与总长（runner 分片取图用）。 */
+export function e2eShotSlice(scenarioId, name, start, end) {
+  const rec = lastScenarioReport(scenarioId).shots.find((r) => r.name === name);
+  if (!rec) throw new Error(`场景 ${scenarioId} 没有截图「${name}」`);
+  const dataUrl = String((rec.value || rec).dataUrl || '');
+  return { total: dataUrl.length, text: dataUrl.slice(start, end) };
 }
