@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  extractEngineVersion, VERSION_ANCHOR, BUILD_ANCHOR,
+  extractEngineVersion, VERSION_ANCHOR, BUILD_ANCHOR, INIT_ANCHOR,
 } from '../lib/node/engine-version.mjs';
 import {
   shouldInclude, buildManifest, validateManifest, isTextPath, DEFAULT_EXCLUDES,
@@ -46,6 +46,24 @@ test('引擎版本:新布局的 daily 靠版本表里的构建戳读出;正式�
   assert.deepEqual(extractEngineVersion(oldDaily), { version: '0.17.0', build: '0.17.0-daily.202608180107' });
   const oldRelease = Buffer.from(`\0 0.16.1${VERSION_ANCHOR}\0\0${BUILD_ANCHOR}\0ink0.1.0skia\0`, 'latin1');
   assert.deepEqual(extractEngineVersion(oldRelease), { version: '0.16.1', build: null });
+});
+
+// 0.21 布局（Studio 1.4.16 内嵌的 0.21.0-daily.20261115175657）：版本表去掉了 `ink` 前缀，
+// 构建戳前是长度字节；语义版本紧挨 'Ink is not initialized'。
+test('引擎版本:0.21 布局读出无前缀构建戳与初始化文案前的语义版本', () => {
+  const layout021 = Buffer.from(
+    `\0${VERSION_ANCHOR}\0\0${BUILD_ANCHOR}\0\0\0\x020.21.0${INIT_ANCHOR}ed\0\n\0\0\x000.21.0-daily.20261115175657skiam126versions\0`,
+    'latin1');
+  assert.deepEqual(extractEngineVersion(layout021),
+    { version: '0.21.0', build: '0.21.0-daily.20261115175657' });
+
+  // 只有语义版本、没有构建戳（推测的正式版形态）
+  const release021 = Buffer.from(`\0\x020.21.1${INIT_ANCHOR}\0`, 'latin1');
+  assert.deepEqual(extractEngineVersion(release021), { version: '0.21.1', build: null });
+
+  // 第三方 crate 路径里的版本号后面跟的不是 skia，不能误判
+  const crates = Buffer.from('\0rustybuzz-0.20.1/src/hb/buffer.rs\0', 'latin1');
+  assert.deepEqual(extractEngineVersion(crates), { version: null, build: null });
 });
 
 // ── bundle 整理 ─────────────────────────────────────────────────────────
