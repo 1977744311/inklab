@@ -30,7 +30,7 @@ import { findScenario, state } from '/host/inklab/state.js';
 import {
   applyControlGroup, applyHintsVisibility, applyInspectorCollapsed, applyUiTheme, readUiPref, UI_PREF_KEYS,
 } from '/host/inklab/prefs.js';
-import { press, sendInput, snapshot, snapshotMatrix, wake } from '/host/inklab/input.js';
+import { longPress, press, sendInput, snapshot, snapshotMatrix, wake } from '/host/inklab/input.js';
 import { buildRunEvidence, conformanceReport } from '/host/inklab/inspector.js';
 import {
   refreshRecordingState, stageRecorder, startStageRecording, stopStageRecording,
@@ -57,7 +57,7 @@ Object.assign(state, {
     url.searchParams.set('clear-cache', '1');
     location.assign(url);
   },
-  press, sendInput, wake, snapshot, snapshotMatrix, runScenario, reload: start, selectEntry: selectPreviewEntry,
+  press, sendInput, wake, longPress, snapshot, snapshotMatrix, runScenario, reload: start, selectEntry: selectPreviewEntry,
   startRecording: startStageRecording, stopRecording: stopStageRecording,
   recordingFormats: () => stageRecorder.formats(),
   scenarioById: findScenario, stampFor, e2eShotReport, e2eShotSlice, setLlm,

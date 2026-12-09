@@ -113,6 +113,17 @@ caps.speech.spokenTexts;                        // 应用播报过的文字
 
 旧版识别接口和 0.18 以后的流式接口都支持。纯音频采集用本地空音轨和模拟 PCM 帧，不申请麦克风权限。识别结果靠注入文字，所以这里验证的是应用行为，不能证明真实声音的识别质量。
 
+### 长按镜腿
+
+预览右上角的「长按」按钮（键盘 <kbd>L</kbd>）模拟手指长按镜腿触控板。应用收到的事件照 RG1 实测（2026-12-09）：
+
+1. 一对 `GlobalHook` 按下 / 抬起（事件里只有 `code`）。这是手指碰到镜腿的信号，真机上单击和滑动前面也有这一对。
+2. 约 1 秒后的 `onVoiceWakeup`，`keyword` 是 `assistant`。
+
+这 1 秒只体现在事件时间戳上，模拟器不真的等。「唤醒」按钮不一样：它只发唤醒事件，关键词是 `inklab`，代表喊唤醒词。应用如果按关键词区分两种唤醒，或者对 `GlobalHook` 有处理，要用「长按」才测得到。
+
+模拟器的方向键和回车前面**不会**自动带 `GlobalHook`；要测「每次触摸都先来一个 `GlobalHook`」，在场景里自己加 `{ press: 'GlobalHook' }`。
+
 ### 用鼠标和键盘拨头部姿态
 
 「传感」页签里的「头部姿态」卡片有一个圆盘，中间的眼镜就是模拟眼镜此刻的朝向：
@@ -362,6 +373,7 @@ export default {
 | `{ back: true }` | 返回 |
 | `{ wait: 1000 }` | 等待毫秒数 |
 | `{ wake: true }` | 语音唤醒；也可以写唤醒词 `{ wake: '你好' }` |
+| `{ longPress: true }` | 长按镜腿：先一对 `GlobalHook` 按下 / 抬起，再来关键词为 `assistant` 的唤醒 |
 | `{ shot: 'name' }` | 截图，并和基线比对；动态区域的写法见[截图基线](#截图基线) |
 | `{ expect: () => … }` | 检查：返回 `true` 算通过，返回字符串就是失败原因 |
 | `{ do: async () => … }` | 执行任意代码，比如注入语音、放轨迹、切断网络 |
@@ -533,6 +545,7 @@ export default {
 ```js
 __inklab.press('Enter')                          // 按键：校验参数、手动推进一帧、同步到并排画布
 __inklab.wake('inklab')                          // 语音唤醒
+__inklab.longPress()                             // 长按镜腿
 await __inklab.runScenario('open-settings')      // 跑一个场景，返回结构化结果
 await __inklab.runScenario('open-settings', { record: true })  // 跑场景并下载录屏
 __inklab.snapshot('name')                        // 截取当前画面（返回带 dataUrl 的对象）

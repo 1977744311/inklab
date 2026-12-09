@@ -12,6 +12,9 @@ All notable changes to this project are documented in this file. The format foll
   It drives orientation, accelerometer and gyroscope readings of running sensor sessions together, and takes over from a
   playing trace. Orientation can be reported relative to the identity quaternion or in the device's Z-up world frame.
   Scenarios set a pose with `lab.imu.pose({ yaw, pitch, roll })`.
+- A **长按** (long press) control in the simulator (button, <kbd>L</kbd>, `{ longPress: true }` scenario step,
+  `__inklab.longPress()`): the app receives a `GlobalHook` key pair followed by a wake-up with keyword `assistant`,
+  as measured on an RG1. On real glasses the step runs the touchpad long-press gesture.
 - The same head pose pad drives real glasses: in the device workbench's live mock-IMU mode it streams the pose to the
   debug build, which feeds it to the app's sensors at the requested rate until **回到真传感器** or a trace takes over.
 

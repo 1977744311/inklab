@@ -384,3 +384,18 @@ test('onStep：每步 start/end 成对按序到达，钩子抛错不反伤场景
   ], '成对、按序，失败即停');
   assert.equal(report.steps.length, 2, '钩子抛错不影响结果记账');
 });
+
+test('longPress：先一对 GlobalHook，再来关键词 assistant 的唤醒，时间戳隔 1 秒且之后的输入不回退', async () => {
+  const view = fakeView();
+  const clock = fakeClock();
+  const driver = createDriver({ view, now: clock.now, sleep: clock.sleep });
+  const res = await driver.runScenario([{ longPress: true }, { press: 'ArrowDown' }, { longPress: 'yes' }]);
+  assert.deepEqual(res.steps.map((s) => s.ok), [true, true, false]);
+  assert.match(res.steps[2].error || res.failure?.error || res.summary, /longPress 只能写 true/);
+  const [down, up, wakeup, next] = view.calls;
+  assert.deepEqual([down.type, down.key, up.type, up.key], ['keydown', 'GlobalHook', 'keyup', 'GlobalHook']);
+  assert.equal(up.ts - down.ts, 28);
+  assert.deepEqual({ fn: wakeup.fn, keyword: wakeup.keyword }, { fn: 'wake', keyword: 'assistant' });
+  assert.equal(wakeup.ts - down.ts, 1000);
+  assert.ok(next.ts > wakeup.ts, '后面的按键时间戳要在唤醒之后');
+});

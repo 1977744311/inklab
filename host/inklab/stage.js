@@ -93,7 +93,7 @@ export function renderStageShells(runtimes, entry) {
       + `<canvas data-runtime-canvas="${esc(runtime.id)}" data-widget-family="${entry.family || ''}" width="${entry.width}" height="${entry.height}" tabindex="${index === 0 ? '0' : '-1'}"></canvas>`
       + `<canvas class="preview-composite" aria-hidden="true"></canvas></div>`
       + `<div class="stage-meta"><span data-runtime-status="${esc(runtime.id)}">等待启动</span>`
-      + `${index === 0 ? '<span class="keys"><kbd>↑</kbd><kbd>↓</kbd> 焦点 <kbd>Enter</kbd> 执行 <kbd>Backspace</kbd> 返回</span>' : ''}</div>`
+      + `${index === 0 ? '<span class="keys"><kbd>↑</kbd><kbd>↓</kbd> 焦点 <kbd>Enter</kbd> 执行 <kbd>Backspace</kbd> 返回 <kbd>L</kbd> 长按</span>' : ''}</div>`
       + '</section>'
   )).join('');
 }

@@ -214,7 +214,7 @@ inklab-device <app> --scenario menus [--scenario …] \
 | `press` / `pressMany` / `activate` / `back` | 发送真实按键，按真实时间等待。`waitMs` 指定每次输入后等多久（`pressMany` 对每一下都生效），不用模拟器的虚拟时间戳加速 |
 | `wait` | 真实等待，最长 60 秒 |
 | `say` | 发送 1–180 字节的 UTF-8 文字，需要应用在 `inklab.device.json` 里开启 `asrText: true` |
-| `wake` | 长按触控板唤醒助手；可以先截图确认进入聆听状态，再接着 `say` |
+| `wake` / `longPress` | 长按触控板唤醒助手；可以先截图确认进入聆听状态，再接着 `say`。两种写法在真机上是同一个动作 |
 | `shot` | 保存 ADB 返回的原始完整 PNG（不裁切、不合成背景），记下宽高和 SHA-256 |
 | `expectText` | 用 macOS Vision 识别当前截图里的文字：`all` 必须全部出现，`none` 不能出现，`anyOf` 满足其中一组即可 |
 | 模拟器专用的 `do` / `expect`、模拟硬件开关、LLM 录制 | 真机上不支持，运行前就标成 `unsupported` |

@@ -129,3 +129,13 @@ test('invalid UTF-8 size, timing, assertions and required capability are rejecte
     { expectText: { none: ['anything'] } }, { shot: { name: 'screen', diffOptions: { tolerance: 100 } } }]) assert.equal(deviceScenarioSupport(scene([step]), caps).supported, false);
   assert.equal(deviceScenarioSupport({ id: 'offline', device: { steps: [], requires: ['mock-caps'] } }, caps).supported, false);
 });
+
+test('longPress runs the touchpad long-press like wake, and needs the same capability', async () => {
+  const inputs = [];
+  const driver = createDeviceDriver({ command: async (value) => { inputs.push(value); return { dispatched: true }; },
+    capture: async () => ({ source: 'adb-raw-png', width: 480, height: 640 }), capabilities: caps });
+  await driver.runScenario(scene([{ longPress: true }]));
+  assert.deepEqual(inputs, [{ command: 'wake-assistant', waitMs: 300 }]);
+  assert.equal(deviceScenarioSupport(scene([{ longPress: true }]), { wakeAssistant: false }).supported, false);
+  assert.equal(deviceScenarioSupport(scene([{ longPress: 'x' }]), caps).supported, false);
+});

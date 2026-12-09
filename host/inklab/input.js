@@ -1,6 +1,6 @@
 // input.js — 程序化输入的唯一出口（按键 / 唤醒词）与截图：每次输入后立刻 pump 帧，见 inklab.js 头注第 1 条。
 
-import { assertInput } from '/host/lib/driver.mjs';
+import { assertInput, TOUCH_LONG_PRESS } from '/host/lib/driver.mjs';
 import { compositePreviewCanvas } from '/host/lib/lighting.mjs';
 import { $ } from '/host/inklab/dom.js';
 import { pump } from '/host/inklab/frame.js';
@@ -49,6 +49,16 @@ export function wake(keyword = 'inklab', timestamp) {
     pump(st.view, Number(new URLSearchParams(location.search).get('player-count')) > 1 ? 1 : undefined);
   }
   return ts;
+}
+
+/** 长按镜腿：一对 GlobalHook 触摸信号，再来触控唤醒；先后和关键词照真机实测（见 TOUCH_LONG_PRESS）。 */
+export function longPress() {
+  const at = stampNow();
+  sendInput('keydown', TOUCH_LONG_PRESS.key, at);
+  sendInput('keyup', TOUCH_LONG_PRESS.key, at + TOUCH_LONG_PRESS.keyupGapMs);
+  lastStamp = at + TOUCH_LONG_PRESS.wakeDelayMs;
+  wake(TOUCH_LONG_PRESS.keyword, lastStamp);
+  return at;
 }
 
 /** 截图（默认主舞台）。场景的 shot 步骤与截图按钮共用这一条。 */

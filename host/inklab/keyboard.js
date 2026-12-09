@@ -1,7 +1,7 @@
 // keyboard.js — 真实键盘：窗口级 keydown/keyup 统一走 sendInput（原因见 inklab.js 头注第 2 条）。
 
 import { state } from '/host/inklab/state.js';
-import { sendInput } from '/host/inklab/input.js';
+import { longPress, sendInput } from '/host/inklab/input.js';
 
 // ── 真实键盘 ────────────────────────────────────────────────────────────
 
@@ -18,6 +18,8 @@ function onKeyEvent(ev) {
   if (ev.metaKey || ev.ctrlKey || ev.altKey) return; // 别抢浏览器快捷键
   if (!state.stages.length) return;
   const key = ev.code || ev.key;
+  // L = 长按镜腿。眼镜上没有这个键，所以不往应用里送，换成长按那一串事件。
+  if (key === 'KeyL') { if (ev.type === 'keydown' && !ev.repeat) { try { longPress(); } catch { /* 引擎没跑起来时不该炸页面 */ } } return; }
   if (NAV_KEYS.has(key)) ev.preventDefault();        // 方向键别滚页面、Backspace 别触发后退
   try { sendInput(ev.type === 'keydown' ? 'keydown' : 'keyup', key); } catch { /* 未知键名不该炸页面 */ }
 }

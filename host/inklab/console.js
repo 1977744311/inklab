@@ -20,7 +20,7 @@ import {
 import {
   applyControlGroup, applyHintsVisibility, applyInspectorCollapsed, applyUiTheme,
 } from '/host/inklab/prefs.js';
-import { inputTargets, snapshotMatrix, wake } from '/host/inklab/input.js';
+import { inputTargets, longPress, snapshotMatrix, wake } from '/host/inklab/input.js';
 import {
   buildRunEvidence, refreshBatteryState, refreshBluetoothControls, refreshBluetoothTraceState,
   refreshCapState, refreshInspector, refreshSensorTraceState, showPane,
@@ -121,6 +121,7 @@ export function wireConsole() {
     refreshInspector();
   };
   $('wake').onclick = () => { wake('inklab'); refreshCapState(); };
+  $('long-press').onclick = () => { longPress(); refreshCapState(); };
   $('shot').onclick = () => {
     const records = snapshotMatrix(`manual-${state.shots.length}`);
     for (const rec of records) {
