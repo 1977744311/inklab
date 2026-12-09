@@ -204,6 +204,12 @@
             </div>
 
             <div class="card control-card card-wide" data-control-group="sensors">
+              <h3>头部姿态 <span id="head-pose-state" class="pill">引擎没在跑</span></h3>
+              <div id="head-pose" class="head-pose"></div>
+              <p class="hint">同时改姿态、加速度计、陀螺仪三路读数，正在跑的会话立刻生效；一动手就接管正在播放的轨迹。场景里用 <code>lab.imu.pose({ yaw, pitch, roll })</code>。</p>
+            </div>
+
+            <div class="card control-card card-wide" data-control-group="sensors">
               <h3>传感器 / IMU <span id="sensor-trace-state" class="pill">baseline</span></h3>
               <div class="bar">
                 <span class="bar-label">传感器</span>

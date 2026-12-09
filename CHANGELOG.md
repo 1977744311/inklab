@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- A **头部姿态** (head pose) pad in the simulator's sensor controls: drag the glasses inside the circle to turn and
+  nod, scroll to tilt, or focus the pad and use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>Q</kbd><kbd>E</kbd>.
+  It drives orientation, accelerometer and gyroscope readings of running sensor sessions together, and takes over from a
+  playing trace. Orientation can be reported relative to the identity quaternion or in the device's Z-up world frame.
+  Scenarios set a pose with `lab.imu.pose({ yaw, pitch, roll })`.
+- The same head pose pad drives real glasses: in the device workbench's live mock-IMU mode it streams the pose to the
+  debug build, which feeds it to the app's sensors at the requested rate until **回到真传感器** or a trace takes over.
+
 ## [0.3.0] - 2026-11-18
 
 ### Added

@@ -9,6 +9,7 @@ import { $, boot, esc, panes } from '/host/inklab/dom.js';
 import { engineLog } from '/host/inklab/engine-log.js';
 import { bluetoothController, bluetoothTrace, evidenceLedger, hostFetch, hostWebSocket, state } from '/host/inklab/state.js';
 import { refreshInspector, refreshNetState } from '/host/inklab/inspector.js';
+import { syncHeadPad } from '/host/inklab/head-pad.js';
 import {
   refreshRecordingState, stageRecorder, stopRecordingTicker, stopStageRecording,
 } from '/host/inklab/recording.js';
@@ -213,6 +214,7 @@ export async function start() {
       refreshNetState();
 
       refreshHeaderMeta();
+      syncHeadPad(); // 圆盘拨过的姿态要跟到新引擎上
       state.ready = true;
       refreshRecordingState();
       refreshInspector();

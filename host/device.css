@@ -207,3 +207,7 @@ pre, #report-location { white-space: pre-wrap; overflow-wrap: anywhere; }
   .preview-heading { flex-wrap: wrap; }
   .gesture-pad { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* 模拟 IMU · 实时里的头部圆盘（样式本体在 theme.css） */
+#imu-head-pose { padding-block: 4px; }
+#imu-head-pose .head-pad { width: 152px; }

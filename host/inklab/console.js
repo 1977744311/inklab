@@ -12,6 +12,7 @@ import {
 import { playTraceInSimulator } from '/host/lib/imu-trace.mjs';
 import { nextUiTheme } from '/host/lib/ui-preferences.mjs';
 import { loadProjectTrace, pickTrace, projectTraceIds } from '/host/inklab/imu-library.js';
+import { wireHeadPad } from '/host/inklab/head-pad.js';
 import { $, boot, esc } from '/host/inklab/dom.js';
 import {
   bluetoothController, bluetoothTrace, capsOf, evidenceLedger, primaryStage, state,
@@ -381,6 +382,7 @@ export function wireConsole() {
     for (const r of rows) boot(`  ${esc(r.layer)} ${esc(r.method)} ${esc(r.url)} → ${esc(r.decision)}${r.reason ? ` (${esc(r.reason)})` : ''}`, 'dim');
   });
 
+  wireHeadPad();
   $('sensor-inject').onclick = guardStages((c) => c.sensors.injectError($('sensor-pick').value, {
     error: $('sensor-fault').value, message: 'InkLab 注入',
   }), () => `已注入 ${esc($('sensor-pick').value)} 故障：${esc($('sensor-fault').value)}（粘性，要手动清除）`);

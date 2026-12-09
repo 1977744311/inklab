@@ -307,3 +307,35 @@ details[open] > summary .disclosure-mark { transform: rotate(45deg) translate(-1
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* 头部圆盘：拖动 / 键盘拨模拟眼镜的姿态（host/head-pad.js，模拟器和真机工作台共用） */
+.head-pose { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; }
+.head-pad {
+  flex: 0 0 auto;
+  width: 176px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.head-pad:active { cursor: grabbing; }
+.head-pad:focus, .head-pad:focus-visible { outline: none; } /* 焦点画在圆圈上（下面的 .pad-rim），方框轮廓套在圆外面不好看 */
+.head-pad svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.head-pad .pad-rim { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.5; }
+.head-pad:focus .pad-rim { stroke: var(--accent); stroke-width: 2.5; }
+.head-pad .pad-ring { fill: none; stroke: var(--line); stroke-width: 1; }
+.head-pad .pad-tick { fill: var(--faint); font: 8px var(--mono); }
+.head-pad .pad-glasses { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.head-pad .pad-glasses path { fill: none; }
+.head-pad .pad-dot { fill: var(--accent); stroke: none; }
+.head-pad.outside .pad-glasses { fill: var(--warn-soft); stroke: var(--warn); }
+.head-pad.outside .pad-dot { fill: var(--warn); }
+.head-pose-side { flex: 1 1 220px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.head-readout { display: flex; gap: 18px; margin: 0; }
+.head-readout dt { color: var(--faint); font-size: 12px; }
+.head-readout dd { margin: 0; min-width: 62px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.head-keys { margin: 0; color: var(--dim); font-size: 12px; line-height: 1.9; }
+.head-keys kbd { margin-inline: 1px; }
+.head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.head-row > select { max-width: 100%; }

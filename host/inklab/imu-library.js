@@ -2,6 +2,7 @@
 // 场景里用 lab.imu，控制台的「录制轨迹」下拉框也用它；真机录下来的轨迹和这里读的是同一批文件。
 
 import { normalizeTrace, playTraceInSimulator, rebaseOrientation, sliceTrace, traceSummary } from '/host/lib/imu-trace.mjs';
+import { applyHeadPose } from '/host/lib/head-pose.mjs';
 import { readProjectFile } from '/host/lib/project-file.mjs';
 import { state } from '/host/inklab/state.js';
 
@@ -46,10 +47,13 @@ export async function pickTrace(ref, { segment, sensors, from, to } = {}) {
  *   await lab.imu.play('walk', { mode: 'load', loop: true })  只给之后新开的会话
  *   await lab.imu.play('rg1-guided', { from, to, rebase: true })  按时间截一段；rebase 让姿态从静置姿态接着放
  *   lab.imu.list() / await lab.imu.load(id) / await lab.imu.segment('rg1-guided#nod-normal')
+ *   lab.imu.pose({ yaw: 20, pitch: -10 })                    把头摆到一个姿态（度；见 lib/head-pose.mjs）
  */
 export function createLabImu(sensorCaps) {
   return {
     list: projectTraceIds,
+    /** 摆到一个静止姿态：三路读数立刻改，正在放的轨迹让位。options.frame: 'simulator' | 'device'。 */
+    pose(pose, { frame } = {}) { return applyHeadPose(sensorCaps, pose, { frame, takeover: true }); },
     load: loadProjectTrace,
     async summary(ref) { return traceSummary(await loadProjectTrace(ref)); },
     async segment(ref) {

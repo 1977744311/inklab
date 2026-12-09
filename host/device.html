@@ -166,6 +166,8 @@
           </div>
           <div id="imu-live-panel" hidden>
             <div class="row"><button id="imu-live-play">下发播放</button><button id="imu-live-clear" class="ghost">回到真传感器</button></div>
+            <div id="imu-head-pose" class="head-pose"></div>
+            <p class="hint small">拖动圆盘或用键盘拨头部姿态：眼镜上的姿态、加速度计、陀螺仪读数换成圆盘给的，直到点「回到真传感器」或下发一条轨迹。</p>
             <div class="row">
               <select id="imu-fault-sensor" aria-label="故障传感器">
                 <option value="absoluteOrientation">absoluteOrientation</option><option value="accelerometer">accelerometer</option>

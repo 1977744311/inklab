@@ -361,3 +361,20 @@ test('模拟器回放对准绝对时刻：计时器每次晚到 3ms 也不会把
   assert.ok(count('accelerometer.reading') >= 58, `基线 60Hz 只放出 ${count('accelerometer.reading')} 条`);
   assert.ok(count('absoluteOrientation.reading') >= 98, `100Hz 轨迹只放出 ${count('absoluteOrientation.reading')} 条`);
 });
+
+test('实时下发姿态：三路读数原样发给真机，脏数据挡在工作台这边', async (t) => {
+  const appDir = await appWithTraces(t);
+  const imu = createImuControl({ appDir, logs: fakeLogs() });
+  const readings = { absoluteOrientation: [0, 0, 0, 1], accelerometer: [0, 9.81, 0], gyroscope: [0, -1, 0] };
+  await assert.rejects(imu.sendLive({ type: 'pose', readings }), /还没连上/);
+  const sent = [];
+  const socket = { send: (text) => sent.push(JSON.parse(text)), close() {} };
+  imu.attachLive(socket);
+  socket.onMessage(JSON.stringify({ type: 'hello', build: '' }));
+  assert.deepEqual(await imu.sendLive({ type: 'pose', readings }), { sent: 'pose', sensors: ['absoluteOrientation', 'accelerometer', 'gyroscope'] });
+  assert.deepEqual(sent, [{ type: 'pose', readings }]);
+  await assert.rejects(imu.sendLive({ type: 'pose', readings: { absoluteOrientation: [0, 0, 1] } }), /4 个有限数/);
+  await assert.rejects(imu.sendLive({ type: 'pose', readings: { gyroscope: [0, NaN, 0] } }), /3 个有限数/);
+  await assert.rejects(imu.sendLive({ type: 'pose', readings: { magnetometer: [1, 2, 3] } }), /没有可用/);
+  assert.equal(sent.length, 1);
+});

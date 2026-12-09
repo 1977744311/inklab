@@ -83,7 +83,7 @@ inklab <应用目录> --port 8790                # 默认端口 8788 被占用�
 | 能力 | 工作台卡片 | 脚本里常用 |
 | --- | --- | --- |
 | 语音识别与播报 | 语音识别、焦点 · 播报 | `caps.speech.say(text)`、`endTurn()`、`nomatch()`、`abortMidway()`；`spokenTexts` 是应用播报过的文字 |
-| 传感器 / IMU | 传感器 / IMU | `caps.sensors.playTrace(name, samples)`、`injectError(name, …)`；`lab.imu.play('轨迹#段落')` |
+| 传感器 / IMU | 头部姿态、传感器 / IMU | `caps.sensors.playTrace(name, samples)`、`injectError(name, …)`；`lab.imu.play('轨迹#段落')`、`lab.imu.pose({ yaw, pitch, roll })` |
 | 相机 | 相机 | `caps.media.loadPhoto(path)`、`failNext({ kind })`、`setTakePhotoDelayMs(ms)` |
 | 蓝牙 | 蓝牙 | `caps.bluetooth.emitNotification(…)`、`playNotificationTrace(…)`、`failNext(op)` |
 | 网络 | 网络 | `caps.net.offline()` / `online()`、`block()`、`delay()`、`status()`、`allowExternal()` |
@@ -112,6 +112,29 @@ caps.speech.spokenTexts;                        // 应用播报过的文字
 ```
 
 旧版识别接口和 0.18 以后的流式接口都支持。纯音频采集用本地空音轨和模拟 PCM 帧，不申请麦克风权限。识别结果靠注入文字，所以这里验证的是应用行为，不能证明真实声音的识别质量。
+
+### 用鼠标和键盘拨头部姿态
+
+「传感」页签里的「头部姿态」卡片有一个圆盘，中间的眼镜就是模拟眼镜此刻的朝向：
+
+| 操作 | 效果 |
+|---|---|
+| 在圆盘上拖动 | 左右是转头（偏航），上下是抬头低头（俯仰）；圆盘边缘是 60° |
+| 滚轮 | 歪头（侧倾） |
+| 点一下圆盘后按 <kbd>A</kbd> <kbd>D</kbd> / <kbd>W</kbd> <kbd>S</kbd> / <kbd>Q</kbd> <kbd>E</kbd> | 转头 / 抬头低头 / 歪头，每秒 60°；按住 <kbd>Shift</kbd> 三倍。方向键也行 |
+| 双击圆盘、按空格，或点「回正」 | 弹回摆正 |
+
+勾上「松手回正」后，松开鼠标或按键就自动弹回去，适合比划点头、摇头。圆盘有焦点时键盘归它用；点一下别处，方向键又变回眼镜的按键。
+
+圆盘同时改三路读数，正在跑的传感器会话立刻生效：姿态四元数、加速度计（重力方向跟着头转）、陀螺仪（按拖动的快慢算角速度，停手归零）。正方向是向右转、抬头、右耳向下为正。一动手就会接管正在播放的轨迹。
+
+姿态四元数有两种参考系：缺省是「摆正 = 单位四元数」，和模拟器的静置读数一致；「摆正 = 平视，Z 朝上」给出和真机同一种样子的读数（Android 世界系），应用里按世界水平面拆角度的代码只有这种读数才走得到。加速度计在两种参考系下都按头戴正算，摆正时读到 +Y 约 9.81。
+
+场景里用 `lab.imu.pose({ yaw: 20, pitch: -10, roll: 0 })` 把头摆到一个静止姿态（单位是度；第二个参数可以给 `{ frame: 'device' }`）。
+
+真机工作台的「模拟 IMU · 实时」里有同一个圆盘，拨的是眼镜上调试包的传感器（见 [USB 连真机 · 模拟 IMU](device.md#模拟-imu)）。
+
+圆盘给的是干净的数：没有真机的噪声、漂移和不等间隔的时间戳。调识别阈值仍然要用真机录的轨迹。
 
 ### 传感器与 IMU 轨迹
 

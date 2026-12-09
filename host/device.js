@@ -1,4 +1,6 @@
 import { createMirrorView } from '/host/device-mirror.js';
+import { createHeadPad } from '/host/head-pad.js';
+import { headPoseReadings } from '/host/lib/head-pose.mjs';
 import { playerUrl } from '/host/lib/multiplayer.mjs';
 import { nextUiTheme, normalizeUiTheme } from '/host/lib/ui-preferences.mjs';
 const $ = (id) => document.getElementById(id);
@@ -359,7 +361,40 @@ $('imu-apply').onclick = handle(async () => {
 const imuLive = (body, done) => handle(async () => { const r = await api('imu/live', body()); $('imu-note').textContent = done(r); });
 $('imu-live-play').onclick = imuLive(() => ({ type: 'play', trace: $('imu-trace').value, segment: $('imu-segment').value, loop: $('imu-loop').checked }),
   (r) => `已下发：${r.sensors.join('、')}`);
-$('imu-live-clear').onclick = imuLive(() => ({ type: 'clear' }), () => '已回到真传感器');
+$('imu-live-clear').onclick = imuLive(() => ({ type: 'clear' }), () => { headPad.reset(); return '已回到真传感器'; });
+// 头部圆盘：每帧算出三路读数，经实时通道发给眼镜上的调试包。一次只在路上一条，
+// 中间攒下的只留最新那份——停手时的最后一帧（角速度归零）一定会发出去。
+const headPose = { pending: null, sending: false, failed: '' };
+async function flushHeadPose() {
+  if (headPose.sending || !headPose.pending) return;
+  headPose.sending = true;
+  const body = headPose.pending;
+  headPose.pending = null;
+  try {
+    await api('imu/live', body);
+    if (headPose.failed) { headPose.failed = ''; $('imu-note').textContent = '圆盘已接管眼镜上的姿态读数'; }
+  } catch (err) {
+    headPose.pending = null; // 发不出去就别攒着重试，等下一次拨动
+    if (headPose.failed !== err.message) { headPose.failed = err.message; $('imu-note').textContent = `圆盘没发出去：${err.message}`; }
+  } finally {
+    headPose.sending = false;
+    flushHeadPose();
+  }
+}
+const headPad = createHeadPad($('imu-head-pose'), {
+  frame: 'device', // 眼镜上的应用平时拿到的就是这种读数
+  apply(pose, info) {
+    const r = headPoseReadings(pose, info);
+    const q = r.absoluteOrientation;
+    headPose.pending = { type: 'pose', readings: {
+      absoluteOrientation: [q.x, q.y, q.z, q.w],
+      accelerometer: [r.accelerometer.x, r.accelerometer.y, r.accelerometer.z],
+      gyroscope: [r.gyroscope.x, r.gyroscope.y, r.gyroscope.z],
+    } };
+    flushHeadPose();
+  },
+  onIdle: () => { renderImu().catch(() => {}); },
+});
 $('imu-live-error').onclick = imuLive(() => ({ type: 'error', sensor: $('imu-fault-sensor').value, error: $('imu-fault').value, message: 'InkLab 注入' }),
   (r) => `已注入 ${r.sensors[0]} 故障（粘性，要手动清除）`);
 $('imu-live-clear-error').onclick = imuLive(() => ({ type: 'clearError' }), () => '已清除故障');
