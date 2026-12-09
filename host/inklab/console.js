@@ -121,7 +121,13 @@ export function wireConsole() {
     refreshInspector();
   };
   $('wake').onclick = () => { wake('inklab'); refreshCapState(); };
-  $('long-press').onclick = () => { longPress(); refreshCapState(); };
+  $('long-press').onclick = async () => {
+    const button = $('long-press');
+    button.disabled = true; // 这一秒是「手指按着」，按完才出唤醒
+    try { await longPress(); } catch (err) { boot(`长按：${esc(err && err.message)}`, 'err'); }
+    button.disabled = false;
+    refreshCapState();
+  };
   $('shot').onclick = () => {
     const records = snapshotMatrix(`manual-${state.shots.length}`);
     for (const rec of records) {

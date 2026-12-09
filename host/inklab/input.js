@@ -51,14 +51,28 @@ export function wake(keyword = 'inklab', timestamp) {
   return ts;
 }
 
-/** 长按镜腿：一对 GlobalHook 触摸信号，再来触控唤醒；先后和关键词照真机实测（见 TOUCH_LONG_PRESS）。 */
+let longPressing = null;
+
+/**
+ * 长按镜腿：一对 GlobalHook 触摸信号，真等 1 秒，再来触控唤醒；先后和关键词照真机实测（见 TOUCH_LONG_PRESS）。
+ * 必须真等：应用按真实时间量「触摸之后多久来的唤醒」来认长按。等的时候再按一次不叠加，返回同一个 Promise。
+ */
 export function longPress() {
+  if (longPressing) return longPressing;
   const at = stampNow();
   sendInput('keydown', TOUCH_LONG_PRESS.key, at);
   sendInput('keyup', TOUCH_LONG_PRESS.key, at + TOUCH_LONG_PRESS.keyupGapMs);
-  lastStamp = at + TOUCH_LONG_PRESS.wakeDelayMs;
-  wake(TOUCH_LONG_PRESS.keyword, lastStamp);
-  return at;
+  longPressing = new Promise((resolve, reject) => {
+    setTimeout(() => {
+      longPressing = null;
+      try {
+        lastStamp = Math.max(lastStamp, at + TOUCH_LONG_PRESS.wakeDelayMs);
+        wake(TOUCH_LONG_PRESS.keyword, lastStamp);
+        resolve(at);
+      } catch (err) { reject(err); }
+    }, TOUCH_LONG_PRESS.wakeDelayMs);
+  });
+  return longPressing;
 }
 
 /** 截图（默认主舞台）。场景的 shot 步骤与截图按钮共用这一条。 */
