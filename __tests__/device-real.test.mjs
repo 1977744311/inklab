@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { deviceWarnings, INFO_SCRIPT, parseDeviceInfo } from '../lib/node/device-info.mjs';
 import { GESTURES, KEY_TO_GESTURE, gestureScript, profileById, touchpadProfileFor } from '../lib/node/device-input.mjs';
 import {
-  assistantLogCommand, assistantProgress, buildPackage, closeAssistant, developCall, installAgent, instanceReady, openAgent, parseDevelopResult, parseDeveloperManifest, presentedSince, returnBegunSince,
+  assistantLogCommand, assistantProgress, buildPackage, closeAssistant, developCall, installAgent, instanceReady, openAgent, parseAiuiLine, parseDevelopResult, parseDeveloperManifest, presentedSince, returnBegunSince,
   parseProviderReply, projectAgent, projectSlug, requireNoError, withDeveloperMode,
 } from '../lib/node/device-agent.mjs';
 import { createDeviceService } from '../lib/node/device-service.mjs';
@@ -164,6 +164,32 @@ test('固件回执解析：开发者接口（按括号配对，消息里带括�
 });
 
 const aiui = (at, fields) => `  ${at}  2009  2009 I AIUI: [AIUI] ${Object.entries(fields).map(([k, v]) => `${k}=${v}`).join(' ')}`;
+
+test('运行时事件摘要：字段按固定顺序列，错误码为 NONE 不列，return_reason 与 reason 各列各的', () => {
+  const text = (fields) => parseLogLine(aiui(1.5, fields)).text;
+  assert.equal(text({ event: 'e' }), 'e');
+  assert.equal(text({ reason: 'r', outcome: 'o', agent_id: 'a', event: 'e', to_state: 't', surface: 's' }), 'e · a · s · t · o · r');
+  assert.equal(text({ event: 'e', error_code: 'NONE' }), 'e');
+  assert.equal(text({ event: 'e', error_code: 'E42' }), 'e · E42');
+  assert.equal(text({ event: 'e', return_reason: 'user_back' }), 'e · user_back', 'return_reason 不能被当成 reason 再列一遍');
+  assert.equal(text({ event: 'e', return_reason: 'a', reason: 'b' }), 'e · a · b');
+  assert.equal(parseLogLine(aiui(1.5, { agent_id: 'a' })), null, '没有 event 的运行时行丢掉');
+  assert.equal(parseLogLine(aiui(1.5, { xevent: 'e', agent_id: 'a' })), null, '字段名要整词对上：xevent 不是 event');
+});
+
+test('运行时日志行 → 核验用的字段：缺的字段为 null，没有 event 丢掉，时间取行首', () => {
+  assert.deepEqual(
+    parseAiuiLine(aiui(5.25, { event: 'e', agent_id: 'a', trace_id: 't', surface: 's', to_state: 'READY', outcome: 'COMMITTED', error_code: 'X' })),
+    { at: 5.25, event: 'e', agentId: 'a', traceId: 't', surface: 's', toState: 'READY', outcome: 'COMMITTED' },
+  );
+  assert.deepEqual(
+    parseAiuiLine(aiui(7, { event: 'e' })),
+    { at: 7, event: 'e', agentId: null, traceId: null, surface: null, toState: null, outcome: null },
+  );
+  assert.equal(parseAiuiLine('garbage [AIUI] event=e').at, 0, '行首不是时间就记 0');
+  assert.equal(parseAiuiLine(aiui(1, { agent_id: 'a' })), null);
+  assert.equal(parseAiuiLine(aiui(1, { xevent: 'e' })), null, '字段名要整词对上：xevent 不是 event');
+});
 
 test('打开核验只看这次操作之后的日志：真的全屏显示了才算，旧的显示记录不算', () => {
   const log = [

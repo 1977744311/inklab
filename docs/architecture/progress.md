@@ -285,3 +285,12 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 - 行为证据（仓库外的一次性对拍，不是常驻测试）：新旧两棵树对 `formatReport` 与 `judgeScenario` 在 162 种计数组合（变了/新增/未采/陈旧各 0–2 个，再加有无一致项）下的输出逐字对拍，全部相同。
 - 变异验证：`summaryReasons` 的 10 个（丢 `newNote`、两项换顺序、`变了`/`陈旧` 恰为 1 时不列、`未采` 取错计数、分隔符变了、说明接错位置、有说明时新增整项消失、结论行没有原因、shots 的结论误带 e2e 的说明）与 `judgeScenario` 侧的 4 个（不传说明、说明文案变了、原因丢了、条件反了）共 14 个全部被抓住。
 - 验证：`npm test` 753 通过（净新增 2 个：`judgeScenario` 的措辞与 `summaryReasons`）、`npm run lint` 干净。
+
+### B29 · AIUI 运行时日志的字段文法只留一份：`parseAiuiEvent`（T-063）
+
+- 发现：换了一种扫法——找「在多个产品模块里同名定义」的函数（B27 的克隆扫描只抓得到逐 token 相似的）。同名的 45 个名字里绝大多数是不同语义（`stop`/`start`/`emit`/`schedule` 各有各的时钟与状态，`$` 在 D-015 评估过，`pad`/`round`/`namedError`/`esc`/`assertSensor` 长得像但约定各不相同，评估后不合并，结论记入 backlog 的 D 条目），真正是同一个语义的是 `field`：`device-logs.mjs` 的 `parseLogLine`（日志面板摘要）与 `device-agent.mjs` 的 `parseAiuiLine`（打开核验）各带一个一模一样的 `field(name)` 正则闭包（`(?:^|\s)name=([^\s]+)`），解析同一种眼镜日志行，各自点名要哪几个字段；两个闭包只差一个吃消息正文、一个吃整行，以及缺失时返回 `undefined` 还是 `null`。
+- 先补覆盖：此前只有一个典型行的用例（含 `error_code=NONE` 不列）；字段名整词边界（`xevent=` 不是 `event`、`return_reason` 不是 `reason`）、错误码非 `NONE`、`return_reason`/`reason`、字段顺序、缺字段为 `null`、行首不是时间记 0、没有 `event` 丢掉都没人钉，`parseAiuiLine` 更是只经 `presentedSince` 等间接走到。先加两个用例，在旧代码上通过，再重构。
+- 做法：`device-logs.mjs`（本来就是「眼镜上和 AIUI 应用有关的日志」的所有者）导出 `parseAiuiEvent(message)`：一次取出 `event`、`agentId`、`traceId`、`surface`、`toState`、`outcome`、`errorCode`、`returnReason`、`reason`，没有 `event` 返回 `null`；`parseLogLine` 与 `device-agent.mjs` 的 `parseAiuiLine` 都改读它，两份正则闭包已删，`device-agent.mjs` 因此新增一条对 `device-logs.mjs` 的 import（无环，架构规则通过）。`parseAiuiLine` 的返回字段保持原样（不带 `errorCode` 等）。生产代码净 +13 行——共享解析器要列全两边用到的字段，比两个小闭包长，换来的是字段文法与「`snake_case` 键名 → 字段名」的映射只在一处。
+- 行为证据（仓库外的一次性对拍，不是常驻测试）：新旧两棵树对 6000 行按固定种子生成的日志行（随机的字段子集与顺序、键名含 `xevent`/`event_`/`Event`/`reason_x` 之类近似名、值含空串/引号/`=`/逗号/非 ASCII 字母、前缀含正常 logcat 行与各种残缺前缀）逐行对拍 `parseLogLine` 与 `parseAiuiLine` 的结果，全部相同（`parseLogLine` 有 1121 行产出非空结果，`parseAiuiLine` 有 4552 行）。
+- 变异验证：`device-logs.mjs` 的 10 个（字段名不要求整词、`agent_id` 键名写错、`surface` 与 `to_state` 互换、缺字段变 `undefined`、错误码 `NONE` 也列、`return_reason` 读成 `reason`、没有 `event` 也不丢、摘要里 `reason` 与 `return_reason` 换顺序、日志面板不丢没有 `event` 的行、`outcome` 读成 `error_code`）全部被抓住；`device-agent.mjs` 的 5 个里 4 个被抓住，剩下的一个是等价变异（把 `String(line).trim()` 里的 `trim` 去掉：`Number.parseFloat` 自己就忽略前导空白，原有的 `trim` 是多余的，本批不碰）。
+- 验证：`npm test` 755 通过（净新增 2 个）、`npm run lint` 干净。
