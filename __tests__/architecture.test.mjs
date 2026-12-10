@@ -6,9 +6,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, join, relative } from 'node:path';
 
-import { ROOT, listFiles } from './support/sources.mjs';
+import { ROOT, isLocalState, listFiles } from './support/sources.mjs';
 import { scanRepo, findCycles, resolveSpecifier } from './support/module-graph.mjs';
-import { danglingImports, layerViolations, browserViolations, orphanModules } from './support/architecture-rules.mjs';
+import {
+  danglingImports, layerViolations, browserViolations, orphanModules, unusedExports, missingPublicSurface,
+} from './support/architecture-rules.mjs';
 
 const repo = scanRepo();
 
@@ -28,11 +30,10 @@ async function htmlEntries() {
 
 // ── 仓库卫生 ─────────────────────────────────────────────────────────────
 
-const LOCAL_STATE = /(^|[\\/])(node_modules|\.git|\.engine|\.runs)([\\/]|$)/;
 const BINARY_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.aix', '.wasm', '.ttf', '.otf']);
 
 test('文本源码里不许有 NUL 字节：它会让 git / rg / diff 把整个文件当二进制，改动再也看不见', async () => {
-  const files = (await listFiles(ROOT, (path) => LOCAL_STATE.test(path.slice(ROOT.length))))
+  const files = (await listFiles(ROOT, isLocalState))
     .filter((path) => !BINARY_EXTENSIONS.has(extname(path).toLowerCase()));
   assert.ok(files.length > 100, `扫描到的文件太少（${files.length}），目录结构变了？`);
   const offenders = [];
@@ -64,4 +65,14 @@ test('浏览器侧代码只用 web 标准 API：不 import Node 内置模块与�
 
 test('每个产品模块都能从某个入口走到：没人 import 的模块是死文件，或只靠副作用生效而静默失效', async () => {
   assert.deepEqual(orphanModules(await repo, await htmlEntries()), [], '入口：bin/、scripts/、host/*.html 的 <script>，以及 EXTRA_ENTRIES');
+});
+
+// ── 公开面 ───────────────────────────────────────────────────────────────
+
+test('公开面（下游实测在用的导出）都还在：改名或删除会弄坏下游产品仓库', async () => {
+  assert.deepEqual(missingPublicSurface(await repo), []);
+});
+
+test('每个导出都有人用：产品代码 import、本模块自用，或登记在 PUBLIC_SURFACE；只靠测试续命的是死代码', async () => {
+  assert.deepEqual(unusedExports(await repo), [], '删掉它（连同只测它的用例），或在 PUBLIC_SURFACE 里写明谁在用');
 });

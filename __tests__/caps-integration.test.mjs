@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 import { createHostCapabilities } from '../lib/caps/index.mjs';
 import {
-  CAPABILITY_METHODS, BROWSER_BRIDGED_NAMESPACES, isKnownEvent, ALL_EVENT_NAMES,
+  CAPABILITY_METHODS, isKnownEvent, ALL_EVENT_NAMES,
 } from '../lib/caps/contract.mjs';
 
 function build(over = {}) {
@@ -57,7 +57,6 @@ test('media 十个方法一个都不能少——少取流方法会碰真实硬�
 
 test('bluetooth 走 navigator 独立桥，不混进 hostCapabilities 严格编解码表', () => {
   assert.equal(Object.hasOwn(CAPABILITY_METHODS, 'bluetooth'), false);
-  assert.deepEqual(BROWSER_BRIDGED_NAMESPACES, ['bluetooth']);
 });
 
 test('事件桥要求 InkView 有能力事件靶，没有就当场抛（而不是事件全静默丢掉）', async () => {

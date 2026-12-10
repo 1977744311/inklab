@@ -9,7 +9,7 @@ import { EventEmitter } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createDeviceService, createDeviceHandler, readDeviceConfig, loadDeviceScenarios, parseAdbDevices, pngMetadata, MAX_DEVICE_RECORDING_BYTES } from '../lib/node/device-service.mjs';
 import { parseDeviceArgs } from '../lib/node/device-e2e.mjs';
-import { nullDeviceLogs } from '../lib/node/device-logs.mjs';
+import { nullDeviceLogs } from './support/device-logs.mjs';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZkAAAAASUVORK5CYII=', 'base64');
 const vision = { status: async () => ({ available: true }), read: async () => ({ status: 'available', text: '完成3组' }) };

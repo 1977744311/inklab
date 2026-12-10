@@ -11,9 +11,9 @@
 | ID | 熵 | 证据 | 价值 | 风险 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | T-001 | `lib/caps/sensors.mjs` 带两个字面 NUL 字节，git/rg 把整文件当二进制 | `LC_ALL=C tr -cd '\000' < lib/caps/sensors.mjs \| wc -c` | M | L | done（B01） |
-| T-002 | 约 65 个导出在仓库任何位置（含测试）都没有引用，却占着公开面 | `architecture.test.mjs` 的「每个导出都有引用方」规则 | H | L | todo |
-| T-003 | 无人调用的兼容层：`parseArgs().appDir`、`createInkLabServer({ appDir })`、`/api/manifest` 的 `appDir`/`input` 重复字段、宿主 `info.appDir` 回退、`serve.walk` 导出、`state.inputScope`、`fetch-engine` 的 `ENGINE_ROOT`/`LOCK_PATH` | `rg -n "\bappDir\b\|inputScope\|ENGINE_ROOT\|LOCK_PATH"` | M | L | todo |
-| T-004 | 生产代码不用、只有测试在用的导出（如 `compositeLightingCanvas`）：函数本身是不是该删 | `exports.mjs testonly` 分析（见 map.md 方法） | L | L | todo |
+| T-002 | 无人用的导出（AST 精确统计：9 个真死、8 个只靠测试续命、62 个仅本模块自用） | `architecture.test.mjs`「每个导出都有人用」；真死与续命项已删，仅自用项容忍（见 D-004） | H | L | done（B03） |
+| T-003 | 无人调用的兼容层：`parseArgs().appDir`、manifest 与返回值里的 `appDir`/`input` 重复字段、宿主 `info.appDir` 回退、`serve.walk`、`state.inputScope`、`fetch-engine` 的 `ENGINE_ROOT`/`LOCK_PATH`。**例外**：`createInkLabServer({ appDir })` 有下游真实调用方，保留并加测试 | `rg -n "\bappDir\b\|inputScope"` | M | L | done（B03） |
+| T-004 | 只有测试在用的导出（`toJSON`、`explainStampDiff`、`teardownSince`、`compositeLightingCanvas`、`scenarioById`、`extractDevtoolsWsUrl` 转出口、`nullDeviceLogs`、合约常量） | 同 T-002 | L | L | done（B03） |
 | T-010 | `sleep` 在 lib/node 里定义 4 次、内联 3 次、宿主内联 2 次 | `rg -n "setTimeout\(r(esolve)?, " lib host` | M | L | todo |
 | T-011 | 单次 SHA-256 十处各写各的（含 4 个本地 `sha256` 小函数） | `rg -n "createHash\('sha256'\)" lib` | M | L | todo |
 | T-012 | ADB / FFMPEG 可执行文件路径解析 11 处各自读 `process.env.ADB`，执行选项（timeout/maxBuffer）各写各的 | `rg -n "process\.env\.(ADB\|FFMPEG)" lib` | H | M | todo |
@@ -38,8 +38,9 @@
 | ID | 约束 | 落点 | 价值 | 风险 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | T-040 | 全仓库模块图：无环、按目录分层的依赖方向、每个模块可从某个入口到达、import 可解析、浏览器侧不碰 Node；`boundaries`/`host-modules` 并入 | `architecture.test.mjs` + `support/{module-graph,architecture-rules}.mjs` | H | L | done（B02） |
-| T-047 | 每个导出必须有引用方（含自己模块内的使用），否则就是公开面登记；导出只被测试引用且自身无人用 = 死代码 | `architecture-rules.mjs` 增加 `unusedExports`，依赖 T-048 的公开面表 | H | M | todo |
-| T-048 | 下游真实依赖面（实测，见 map.md §10）变成契约测试，成为「公开面」的唯一登记处 | `__tests__/public-surface.test.mjs` | H | L | todo |
+| T-047 | 每个导出必须有人用：产品代码 import、本模块自用，或登记在公开面；只被测试引用且自身无人用 = 死代码 | `architecture-rules.mjs` 的 `unusedExports` | H | M | done（B03） |
+| T-048 | 下游真实依赖面（实测）登记为 `PUBLIC_SURFACE` 并有存在性契约测试，成为「公开面」的唯一登记处（ADR-0002） | `architecture-rules.mjs` + `architecture.test.mjs` | H | L | done（B03） |
+| T-049 | 自动化面契约：下游在用的 `window.__inklab` 方法名（`stages`、`startRecording`、`stopRecording`、`recording`、`driver`、`runScenario`、`press`）与 `state` 字段（`previewMode`、`lighting`）有测试钉住；与 docs/guide.md 的自动化面对账 | 新增契约测试 | M | L | todo |
 | T-041 | 规范实现的防回归：禁止再写本地 `sleep`/单次 `sha256`/`process.env.ADB`；浏览器侧禁 `lib/node` | ESLint `no-restricted-syntax`/`no-restricted-imports`（只用核心规则） | H | L | todo |
 | T-042 | 发布包无运行时依赖（`dependencies`/`peerDependencies` 为空） | `package.test.mjs` | M | L | todo |
 | T-043 | `README.md` 与 `README.zh-CN.md` 的章节标题一一对应 | `architecture.test.mjs` | M | L | todo |
@@ -63,6 +64,7 @@
 
 | ID | 事项 | 理由 |
 | --- | --- | --- |
+| D-004 | 把「只在本模块内使用、没人 import」的 62 个导出逐个去掉 `export` | 纯形式收窄：对内零收益，对 `./lib/*` 通配出口的未知下游有风险；规则只拦「没人用」，不拦「多导出」 |
 | D-001 | 合并 `media`/`llm`/`bluetooth` 三套 `failNext` | 三者故障种类与语义各不相同，合并会模糊「真机会出的毛病」的差别 |
 | D-002 | 合并 `STEP_KINDS` 与 `DEVICE_STEP_KINDS` | 模拟器步骤与真机步骤是两套能力集，合并是为形式统一而合并语义不同的概念 |
 | D-003 | 改动 `stableStringify`/`normalizeRequestBody`/`CASSETTE_VERSION`、`lib/stamp.mjs` 的输入 | 兼容面：会使用户已有的录像带/截图基线整体失效 |

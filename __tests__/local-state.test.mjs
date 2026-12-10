@@ -20,10 +20,12 @@ test('引擎缓存目录默认是项目根的 .engine/，不受 XDG_CACHE_HOME �
   assert.equal(engineCacheDirectory({ INKLAB_ENGINE_DIR: 'relative/dir' }), resolve('relative/dir'), '相对路径按 cwd 解析');
 });
 
-test('.gitignore 同时挡住清单与引擎缓存', async () => {
+test('.gitignore 同时挡住清单、引擎缓存与跑测产物', async () => {
   const lines = (await readFile(join(ROOT, '.gitignore'), 'utf8')).split('\n').map((line) => line.trim());
   assert.ok(lines.includes('/.engine/'), '漏了 /.engine/：引擎二进制会被 git add -A 带进仓库');
   assert.ok(lines.includes('/runtimes.lock.json'), '漏了 /runtimes.lock.json：个人清单会被提交');
+  assert.ok(lines.includes('**/e2e/report/'), '漏了 **/e2e/report/：截图、录屏会被提交（也是 isLocalState 跳过的目录）');
+  assert.ok(lines.includes('.runs/'), '漏了 .runs/：matrix 输出会被提交（也是 isLocalState 跳过的目录）');
 });
 
 test('readRuntimeLock：文件不存在按空清单返回；合法 JSON 原样返回；坏 JSON 指名文件和原因', async () => {

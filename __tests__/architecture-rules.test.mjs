@@ -4,7 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseModule } from './support/module-graph.mjs';
-import { danglingImports, layerViolations, browserViolations, orphanModules } from './support/architecture-rules.mjs';
+import {
+  danglingImports, layerViolations, browserViolations, orphanModules, unusedExports, missingPublicSurface,
+} from './support/architecture-rules.mjs';
 
 /** { 路径: 源码 } → 模块图。 */
 const graph = (files) => new Map(Object.entries(files).map(([file, source]) => [file, parseModule(file, source)]));
@@ -77,4 +79,42 @@ test('孤儿模块：从 bin / 页面入口 / 登记入口都走不到的产品�
     'fixtures/app/x.mjs': '',
   });
   assert.deepEqual(orphanModules(modules, ['host/page.js']), ['lib/orphan.mjs']);
+});
+
+test('没人用的导出：产品 import、本模块自用、公开面登记都算有人用；只有测试 import 且自己不用的是死代码', () => {
+  const modules = graph({
+    'lib/a.mjs': [
+      'export const importedByProduct = 1;',
+      'export const usedInside = 2;',
+      'export const registered = 3;',
+      'export const nobody = 4;',
+      'export const onlyTests = 5;',
+      'export const testSeam = 6;',
+      'export const user = usedInside + testSeam;',
+      'export function recursive(n) { return n ? recursive(n - 1) : 0; }',
+    ].join('\n'),
+    'lib/b.mjs': "import { importedByProduct, user } from './a.mjs'; console.log(importedByProduct, user);",
+    '__tests__/a.test.mjs': "import { onlyTests, testSeam } from '../lib/a.mjs'; console.log(onlyTests, testSeam);",
+  });
+  const surface = { 'lib/a.mjs': { names: ['registered'], by: '测试' } };
+  assert.deepEqual(unusedExports(modules, surface).sort(), ['lib/a.mjs#nobody', 'lib/a.mjs#onlyTests', 'lib/a.mjs#recursive']);
+});
+
+test('没人用的导出：命名空间式 import() 视为用了全部；re-export 算用了源头', () => {
+  const modules = graph({
+    'lib/a.mjs': 'export const x = 1; export const y = 2;',
+    'lib/b.mjs': "const whole = await import('./a.mjs'); console.log(whole);",
+    'lib/c.mjs': 'export const p = 1;',
+    'lib/d.mjs': "export { p } from './c.mjs';",
+    'lib/e.mjs': "import { p } from './d.mjs'; console.log(p);",
+  });
+  assert.deepEqual(unusedExports(modules, {}), []);
+});
+
+test('公开面表里的名字必须真实存在', () => {
+  const modules = graph({ 'lib/a.mjs': 'export const here = 1;' });
+  assert.deepEqual(missingPublicSurface(modules, {
+    'lib/a.mjs': { names: ['here', 'gone'], by: '测试' },
+    'lib/missing.mjs': { names: ['x'], by: '测试' },
+  }), ['lib/a.mjs#gone', 'lib/missing.mjs：文件不存在']);
 });

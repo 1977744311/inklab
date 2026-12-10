@@ -12,7 +12,7 @@ export async function loadProject() {
   const info = window.__inklabInitialInfo || await (await hostFetch('/api/manifest', { cache: 'no-store' })).json();
   delete window.__inklabInitialInfo;
   state.info = info;
-  const source = info.source || { type: 'directory', path: info.appDir };
+  const source = info.source;
   boot(`${source.type === 'aix' ? '发布包' : '源码工程'} <span class="acc">${esc(source.path)}</span>`);
   if (source.type === 'aix') {
     boot(`AIX 身份：VERSION <span class="acc">${esc(source.version || '(缺失)')}</span> · `

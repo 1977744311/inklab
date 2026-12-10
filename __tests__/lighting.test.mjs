@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   AR_FRAME, LIGHTING_PROFILES, PREVIEW_MODES, normalizeLightingProfile, normalizePreviewMode,
-  paintLightingBackground, unmatteBlackPixels, previewGeometry, compositePreviewCanvas, compositeLightingCanvas,
+  paintLightingBackground, unmatteBlackPixels, previewGeometry, compositePreviewCanvas,
 } from '../lib/lighting.mjs';
 
 function fakeContext(calls) {
@@ -79,7 +79,7 @@ test('效果预览导出横幅 source-over，真机模拟导出竖幅黑底透�
   assert.deepEqual({ width: output.width, height: output.height }, { width: 480, height: 352 });
   assert.equal(ctx.globalCompositeOperation, 'source-over');
 
-  assert.equal(compositeLightingCanvas(engine, 'indoor-bright', { createCanvas: (w, h) => {
+  assert.equal(compositePreviewCanvas(engine, { mode: 'optical', lighting: 'indoor-bright', createCanvas: (w, h) => {
     output.width = w; output.height = h; return output;
   } }), output);
   assert.deepEqual({ width: output.width, height: output.height }, { width: 480, height: 640 });

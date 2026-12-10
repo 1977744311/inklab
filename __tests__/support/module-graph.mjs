@@ -5,13 +5,10 @@ import { readFile } from 'node:fs/promises';
 import { posix, relative, sep } from 'node:path';
 import { parse, VisitorKeys } from 'espree';
 
-import { ROOT, listSources } from './sources.mjs';
+import { ROOT, isLocalState, listSources } from './sources.mjs';
 
 /** 浏览器里的绝对 URL 前缀 → 仓库目录（服务端把 lib/ 挂在 /host/lib/ 下）。 */
 const URL_PREFIXES = [['/host/lib/', 'lib/'], ['/host/', 'host/'], ['/scenarios/', 'scenarios/']];
-
-/** 本机状态与产物目录：不是源码，不进图。 */
-const NOT_SOURCE = /(^|\/)(node_modules|\.git|\.engine|\.runs|report)(\/|$)/;
 
 /** 把 import 说明符解析成仓库内相对路径；外部模块（node:、/app/…、/runtimes/…）返回 null。 */
 export function resolveSpecifier(from, spec) {
@@ -151,7 +148,7 @@ export function parseModule(file, source) {
 /** 扫描整个仓库的 JS 源码，返回 Map<相对路径, 模块信息>；node_modules / 本机状态目录 / 报告目录不进。 */
 export async function scanRepo() {
   const posixRel = (path) => relative(ROOT, path).split(sep).join('/');
-  const files = await listSources(ROOT, (path) => NOT_SOURCE.test(posixRel(path)));
+  const files = await listSources(ROOT, isLocalState);
   const modules = new Map();
   for (const path of files) {
     const rel = posixRel(path);

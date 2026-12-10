@@ -41,3 +41,11 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 - 依赖：`espree` 声明为 devDependency（ESLint 已经装了它，`package.json`/lock 各一行），见 ADR-0001。
 - 验证：基线时上述规则全部成立（无环、分层方向、无孤儿）；对每条规则做了突变验证（注入违规→对应规则变红→还原）；`npm test`、`npm run lint` 全绿。
 - 发现：下游产品仓库在浏览器侧直接 `import('/host/inklab/state.js')`、`'/host/inklab/recording.js'`、`'/host/lib/lighting.mjs'`，并经 `@aiui/inklab/lib/*` 使用 `createDriver`/`cassetteKey` 等——这是实测公开面，在 B03 固化（T-048）后才能安全清理死导出。
+
+### B03 · 公开面登记与死导出清理
+
+- 方法修正：用 AST 重算导出使用情况（真死 9、只靠测试续命 8、仅本模块自用 62、测试接缝 123），并**扫描同级 `aiui-*` 产品仓库**取得真实下游使用面。这一步推翻了一个判断：`createInkLabServer({ appDir })` 看似无人调用，实际被 `aiui-motion`、`aiui-beat-arena` 的脚本使用，改为保留并加测试。
+- 新增：`PUBLIC_SURFACE`（有证据的公开面，含「谁在用」）及存在性契约测试；规则「每个导出都有人用」（产品 import / 本模块自用 / 登记公开面）及合成图自测；ADR-0002。
+- 删除（仓库内外都查不到使用方）：shots `toJSON`、stamp `explainStampDiff`、device-agent `teardownSince`（与 `returnBegunSince` 谓词相同）、lighting `compositeLightingCanvas`（旧别名）、scenarios `scenarioById`（与宿主 `findScenario` 重复）、e2e 对 `extractDevtoolsWsUrl` 的转出口、fetch-engine 的 `ENGINE_ROOT`/`LOCK_PATH`、`serve.walk`、shim 的 `inklabImu`、`contract.mjs` 四个无人读的常量（把其中的知识留作注释）、`parseArgs().appDir`、manifest/返回值里重复的 `appDir`/`input`、宿主 `info.appDir` 回退与 `state.inputScope` 分支；`nullDeviceLogs` 挪到 `__tests__/support/`。被删函数的用例改为直接断言真实行为，没有丢覆盖。
+- 顺带修了 B01/B02 留下的缺陷：NUL 字节测试按工作区扫描，却漏了 `e2e/report/`，跑过 e2e 的机器上会读到 `smoke.mp4` 而失败（干净 clone 上却是绿的）；模块图扫描器另有一份不一样的跳过表。现在「本机状态」只有一份定义 `isLocalState`（`__tests__/support/sources.mjs`），两处共用，并由 `local-state.test.mjs` 与 `.gitignore` 对账。
+- 验证：`npm test` 601 通过、`npm run lint` 干净、`npm run e2e -- fixtures/cap-probe-app --scenario smoke` 通过；新规则做了变异验证（加一个无人用的导出、把公开面里的 `createDriver` 改名，两条规则都按预期变红）。

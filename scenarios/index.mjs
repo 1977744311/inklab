@@ -16,5 +16,3 @@
 import smoke from './smoke.mjs';
 
 export const SCENARIOS = Object.freeze([smoke]);
-
-export const scenarioById = (id) => SCENARIOS.find((s) => s.id === id) || null;

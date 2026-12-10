@@ -2,10 +2,19 @@
 // boundaries / architecture 等「扫描整个仓库」的测试都从这里取，避免各写一份遍历器后悄悄漂移。
 // 本目录不在 `node --test "__tests__/*.test.mjs"` 的匹配范围内，只作为被 import 的支持代码。
 import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+
+const LOCAL_STATE = /(^|\/)(node_modules|\.git|\.engine|\.runs)(\/|$)|(^|\/)e2e\/report(\/|$)/;
+
+/**
+ * 本机状态与跑测产物：不属于仓库内容（依赖、git 元数据、引擎缓存、e2e 报告、matrix 输出）。
+ * 与 .gitignore 里的同名条目一致（local-state.test.mjs 核对）；扫描仓库的测试都用它跳过这些目录，
+ * 免得「跑过 e2e 的机器」和「干净 clone」得出不同结论。
+ */
+export const isLocalState = (path) => LOCAL_STATE.test(relative(ROOT, path).split(sep).join('/'));
 
 /** 递归列出 dir 下所有文件；skip(绝对路径) 为真的目录或文件不进入。 */
 export async function listFiles(dir, skip = () => false) {

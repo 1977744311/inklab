@@ -2,7 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { join } from 'node:path';
+
 import { parseModule, resolveSpecifier, findCycles, reachableFrom, areaOf } from './support/module-graph.mjs';
+import { ROOT, isLocalState } from './support/sources.mjs';
 
 const parse = (source, file = 'lib/x.mjs') => parseModule(file, source);
 
@@ -15,6 +18,17 @@ test('说明符解析：相对路径、浏览器绝对 URL 映射到仓库目录
   for (const spec of ['node:fs', '/app/e2e/x.mjs', '/runtimes/a/ink-glue.js', 'eslint']) {
     assert.equal(resolveSpecifier('lib/a.mjs', spec), null, spec);
   }
+});
+
+test('本机状态与跑测产物不算仓库内容：跑过 e2e 的机器与干净 clone 扫出同样的文件', () => {
+  for (const rel of [
+    'node_modules/espree/package.json', '.git/HEAD', '.engine/runtimes/a/engine.wasm', '.runs/matrix/last.json',
+    'fixtures/cap-probe-app/e2e/report/smoke/smoke.mp4', 'e2e/report/last-run.json',
+  ]) assert.equal(isLocalState(join(ROOT, rel)), true, rel);
+  for (const rel of [
+    'lib/shots.mjs', 'fixtures/cap-probe-app/e2e/smoke.mjs', 'docs/architecture/map.md', 'lib/node/report.mjs',
+    'fixtures/cap-probe-app/e2e/reporter.mjs',
+  ]) assert.equal(isLocalState(join(ROOT, rel)), false, rel);
 });
 
 test('import：具名（含别名与多行）、默认、命名空间、裸 import', () => {

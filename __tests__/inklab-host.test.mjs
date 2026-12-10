@@ -12,7 +12,7 @@ import {
   shouldIgnoreWatchPath, partitionAppFiles, llmEnvConfig, mergeLlmConfig, fillRequestDefaults,
 } from '../lib/node/serve.mjs';
 import { createDriver } from '../lib/driver.mjs';
-import { SCENARIOS, scenarioById } from '../scenarios/index.mjs';
+import { SCENARIOS } from '../scenarios/index.mjs';
 
 // ── 假钟：把 setTimeout 变成「手动拨表」 ────────────────────────────────
 
@@ -100,10 +100,10 @@ test('攒批期间没有事件就不推，stop 之后也不会再推', () => {
 
 test('命令行参数：端口与 --open', () => {
   assert.deepEqual(parseArgs(['apps/x', '--port', '9001', '--open', '--compare-with', 'dist/x.aix']), {
-    port: 9001, open: true, compareWith: 'dist/x.aix', input: 'apps/x', appDir: 'apps/x',
+    port: 9001, open: true, compareWith: 'dist/x.aix', input: 'apps/x',
   });
   assert.deepEqual(parseArgs(['dist/x.aix']), {
-    port: 8788, open: false, compareWith: null, input: 'dist/x.aix', appDir: 'dist/x.aix',
+    port: 8788, open: false, compareWith: null, input: 'dist/x.aix',
   });
 });
 
@@ -247,7 +247,6 @@ test('内置场景清单：id 唯一、字段齐、步骤形状合法', async ()
   const KINDS = ['press', 'pressMany', 'activate', 'back', 'wait', 'wake', 'shot', 'expect', 'do'];
   for (const s of SCENARIOS) {
     assert.ok(s.title && s.summary, `${s.id} 缺 title/summary`);
-    assert.equal(scenarioById(s.id), s, 'scenarioById 要能取回同一个对象');
     const steps = s.build({ caps: {}, driver, view });
     assert.ok(Array.isArray(steps) && steps.length > 0, `${s.id} 的 build 要返回非空数组`);
     for (const [i, step] of steps.entries()) {
@@ -256,7 +255,6 @@ test('内置场景清单：id 唯一、字段齐、步骤形状合法', async ()
       assert.equal(typeof step.label, 'string', `${s.id} steps[${i}] 缺 label`);
     }
   }
-  assert.equal(scenarioById('没有这个场景'), null);
 });
 
 test('冒烟场景在最小假 view 上全绿；引擎不在运行态时失败点指得准', async () => {
@@ -268,7 +266,7 @@ test('冒烟场景在最小假 view 上全绿；引擎不在运行态时失败�
     sleep: async () => {},
     screenshot: (name) => ({ name, dataUrl: 'data:image/png;base64,AA==' }),
   });
-  const smoke = scenarioById('smoke');
+  const smoke = SCENARIOS.find((s) => s.id === 'smoke');
 
   const okDriver = mk();
   const okView = { isRunning: () => true };

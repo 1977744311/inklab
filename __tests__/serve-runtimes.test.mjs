@@ -5,7 +5,7 @@
 // 只有引擎缓存目录是 import 时就定下的，所以缓存目录固定、只放 other 这一条 lane）。
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -112,4 +112,17 @@ test('没有清单（全新 clone 还没跑过 npm run engine）：起不来，�
     serve.createInkLabServer({ input: appDir, port: 0, env: {}, log: () => {} }),
     /runtimes\.lock\.json 里还没有运行时：联网后运行 inklab-engine/,
   );
+});
+
+test('旧参数名 appDir 等价于 input：下游产品仓库的脚本还在 createInkLabServer({ appDir, port: 0 })', async () => {
+  await writeFile(join(tool, 'runtimes.lock.json'), JSON.stringify([lane('other')]));
+  const lab = await serve.createInkLabServer({ appDir, port: 0, env: {}, log: () => {} });
+  try {
+    assert.equal(await realpath(lab.input), await realpath(appDir));
+    const manifest = await (await fetch(new URL('/api/manifest', lab.url))).json();
+    assert.equal(await realpath(manifest.source.path), await realpath(appDir));
+    assert.equal(typeof lab.close, 'function');
+  } finally {
+    await lab.close();
+  }
 });

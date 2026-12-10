@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  diffPixels, createShotStore, formatReport, toJSON, summarize,
+  diffPixels, createShotStore, formatReport, summarize,
 } from '../lib/shots.mjs';
 
 // ── 夹具 ────────────────────────────────────────────────────────────────
@@ -455,32 +455,17 @@ test('formatReport 只给 missing-stamp 也能说明白：图说不清是哪版�
   assert.match(text, /结论：不通过（陈旧 1）/);
 });
 
-test('toJSON 给 CI 一份可 diff 的结论：ok 只在全 match 且无 stale 时为真', () => {
-  const good = toJSON(okResults, { sourceStamp: 's1' });
-  assert.equal(good.ok, true);
-  assert.deepEqual(good.summary, { total: 2, new: 0, match: 2, changed: 0, missing: 0, stale: 0, ok: true });
-  assert.deepEqual(good.meta, { sourceStamp: 's1' });
-  assert.equal(good.results[0].name, 'home/default');
-
-  const stale = toJSON([{ ...okResults[0], stale: true, staleReason: 'stamp-mismatch' }]);
-  assert.equal(stale.ok, false, '像素全一致但基线过期，CI 不能放行');
-  assert.equal(toJSON([]).ok, false, '空结果不是通过');
-});
-
-test('toJSON 不把像素塞进产物：图不是结论，几十万字节进 JSON 只会让产物没法看', async () => {
+test('compareAll 的结论自带比较口径：差异框、容差、绿色限定、忽略区，基线指纹对不上时标陈旧', async () => {
   const { store } = fakeStore();
   await store.accept('home/default', img(4, 4), { sourceStamp: 'src-1' });
   const results = await store.compareAll(
     [{ name: 'home/default', image: withPixel(img(4, 4), 1, 1, GREEN) }],
     { sourceStamp: 'src-2', ignoreRegions: [{ x: 0, y: 0, w: 1, h: 1 }] },
   );
-  const json = toJSON(results);
-  const text = JSON.stringify(json);
-  assert.doesNotMatch(text, /"data"/);
-  assert.equal(json.results[0].status, 'changed');
-  assert.equal(json.results[0].stale, true);
-  assert.deepEqual(json.results[0].diff.bbox, { x: 1, y: 1, w: 1, h: 1 });
-  assert.equal(json.results[0].diff.tolerance, 0);
-  assert.equal(json.results[0].diff.greenOnly, false);
-  assert.deepEqual(json.results[0].diff.ignoreRegions, [{ x: 0, y: 0, w: 1, h: 1 }]);
+  assert.equal(results[0].status, 'changed');
+  assert.equal(results[0].stale, true);
+  assert.deepEqual(results[0].diff.bbox, { x: 1, y: 1, w: 1, h: 1 });
+  assert.equal(results[0].diff.tolerance, 0);
+  assert.equal(results[0].diff.greenOnly, false);
+  assert.deepEqual(results[0].diff.ignoreRegions, [{ x: 0, y: 0, w: 1, h: 1 }]);
 });

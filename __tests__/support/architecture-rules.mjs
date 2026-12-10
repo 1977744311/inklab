@@ -33,6 +33,37 @@ export const UNRESOLVED_OK = {
   'lib/device-imu/shim.js -> ./imu-config.js': '注入调试包后，与构建时在同目录生成的 imu-config.js 相邻',
 };
 
+/**
+ * 公开面：被仓库之外的代码按名字取用的导出。改名或删除它们会弄坏下游，先读 docs/architecture/adr/0002。
+ * 证据来自对同级 aiui-* 产品仓库的实测扫描（经 `@aiui/inklab/lib/*`、`.cache/inklab/…` 副本、
+ * 浏览器页面里的 `import('/host/…')`），以及文档、加载器与生成代码的约定。
+ * 表里的名字必须真实存在（architecture.test.mjs 校验），也因此不会被「导出没人用」规则当成死代码。
+ */
+export const PUBLIC_SURFACE = {
+  // 下游 Node 侧脚本与单测
+  'lib/driver.mjs': { names: ['createDriver'], by: '下游 e2e 单测' },
+  'lib/caps/llm.mjs': { names: ['cassetteKey', 'normalizeRequestBody'], by: '下游手算 LLM 录像带键（build-cassette 脚本、单测）' },
+  'lib/caps/bluetooth.mjs': { names: ['createBluetoothSimulator'], by: '下游 BLE 场景单测' },
+  'lib/caps/media.mjs': { names: ['createMediaCapabilities'], by: '下游相机契约单测' },
+  'lib/aix.mjs': { names: ['listAixEntries', 'readAix', 'toBundleFiles', 'versionOf'], by: '下游发布包校验单测' },
+  'lib/bundle.mjs': { names: ['isTextPath', 'buildManifest', 'validateManifest'], by: '下游发布包校验单测' },
+  'lib/node/serve.mjs': { names: ['createInkLabServer'], by: '下游脚本嵌入宿主服务；还在用旧参数名 appDir' },
+  'lib/node/e2e.mjs': { names: ['buildPageUrl'], by: '下游脚本拼页面 URL' },
+  'lib/node/e2e-browser.mjs': { names: ['createCdp', 'launchChrome', 'waitForHostReady', 'evalInPage'], by: '下游脚本驱动 Chrome' },
+  // 下游场景脚本在浏览器页面里 import()
+  'lib/lighting.mjs': { names: ['compositePreviewCanvas'], by: '下游场景脚本合成截图' },
+  'host/inklab/state.js': { names: ['state'], by: '下游场景脚本读 previewMode / lighting / stages' },
+  'host/inklab/recording.js': { names: ['stageRecorder'], by: '下游场景脚本读录制状态' },
+  // 文档化的入口
+  'lib/node/engine-version.mjs': { names: ['extractEngineVersion'], by: 'docs/guide.md 的引擎版本核对命令' },
+  // 被运行时按名字取用
+  'lib/node/scenario-hooks.mjs': { names: ['initialize', 'resolve'], by: 'Node 加载器钩子，由 module.register() 按名字调用' },
+  'lib/device-imu/shim.js': {
+    names: ['AbsoluteOrientationSensor', 'Accelerometer', 'Gyroscope', 'Magnetometer'],
+    by: 'imu-build 在调试包里生成的 import 语句',
+  },
+};
+
 /** 仓库内说明符指向了不存在的文件。 */
 export function danglingImports(modules) {
   const found = [];
@@ -86,4 +117,43 @@ export function orphanModules(modules, htmlEntries) {
   entries.push(...Object.keys(EXTRA_ENTRIES), ...htmlEntries);
   const reached = reachableFrom(modules, entries);
   return [...modules.keys()].filter((file) => isProduct(file) && areaOf(file) !== 'root' && !reached.has(file));
+}
+
+/** 公开面表里登记了、但模块或导出已经不存在的项。 */
+export function missingPublicSurface(modules, surface = PUBLIC_SURFACE) {
+  const found = [];
+  for (const [file, { names }] of Object.entries(surface)) {
+    const m = modules.get(file);
+    if (!m) { found.push(`${file}：文件不存在`); continue; }
+    for (const name of names) if (!m.exports.includes(name)) found.push(`${file}#${name}`);
+  }
+  return found;
+}
+
+/**
+ * 没人用的导出：产品代码里没人 import、本模块内部也不引用、又没登记为公开面。
+ * 只被测试 import 不算「有人用」：那是靠测试续命的死代码；本模块自己在用、测试顺手引入的导出则是合理的测试接缝。
+ */
+export function unusedExports(modules, surface = PUBLIC_SURFACE) {
+  const imported = new Map(); // 文件 → 被产品代码 import 的导出名
+  const mark = (file, name) => {
+    if (!imported.has(file)) imported.set(file, new Set());
+    imported.get(file).add(name);
+  };
+  for (const m of modules.values()) {
+    if (!isProduct(m.file)) continue;
+    for (const edge of m.imports) {
+      if (!edge.target || !modules.has(edge.target)) continue;
+      for (const name of edge.names === '*' ? modules.get(edge.target).exports : edge.names) mark(edge.target, name);
+    }
+  }
+  const found = [];
+  for (const m of modules.values()) {
+    if (!isProduct(m.file) || areaOf(m.file) === 'root') continue;
+    for (const name of m.exports) {
+      if (imported.get(m.file)?.has(name) || surface[m.file]?.names.includes(name) || m.references(name) > 0) continue;
+      found.push(`${m.file}#${name}`);
+    }
+  }
+  return found;
 }

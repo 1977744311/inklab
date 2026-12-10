@@ -5,10 +5,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  parseE2eArgs, extractDevtoolsWsUrl, buildPageUrl, judgeScenario, summarizeNetLog, resolveRequestedRuntimes,
+  parseE2eArgs, buildPageUrl, judgeScenario, summarizeNetLog, resolveRequestedRuntimes,
   resolveScenarioLlm, sameLlmConfig, describeLlm, cassetteTargetFor, pinCassetteModel,
   shouldNavigateForScenario,
 } from '../lib/node/e2e.mjs';
+import { extractDevtoolsWsUrl } from '../lib/node/e2e-browser.mjs';
 import { hash16, stableStringify } from '../lib/caps/llm.mjs';
 
 test('Widget entry survives CLI parsing and construction of the scenario URL', () => {

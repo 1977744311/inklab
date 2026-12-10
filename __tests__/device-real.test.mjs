@@ -9,11 +9,12 @@ import { join } from 'node:path';
 import { deviceWarnings, INFO_SCRIPT, parseDeviceInfo } from '../lib/node/device-info.mjs';
 import { GESTURES, KEY_TO_GESTURE, gestureScript, profileById, touchpadProfileFor } from '../lib/node/device-input.mjs';
 import {
-  assistantLogCommand, assistantProgress, closeAssistant, developCall, installAgent, instanceReady, openAgent, parseDevelopResult, parseDeveloperManifest, presentedSince, teardownSince,
+  assistantLogCommand, assistantProgress, closeAssistant, developCall, installAgent, instanceReady, openAgent, parseDevelopResult, parseDeveloperManifest, presentedSince, returnBegunSince,
   parseProviderReply, projectAgent, projectSlug, requireNoError, withDeveloperMode,
 } from '../lib/node/device-agent.mjs';
 import { createDeviceService } from '../lib/node/device-service.mjs';
-import { createDeviceLogs, notableLogs, nullDeviceLogs, parseLogLine } from '../lib/node/device-logs.mjs';
+import { createDeviceLogs, notableLogs, parseLogLine } from '../lib/node/device-logs.mjs';
+import { nullDeviceLogs } from './support/device-logs.mjs';
 import { EventEmitter } from 'node:events';
 import { parseSubcommand } from '../lib/node/device-e2e.mjs';
 import { matchDeviceRuntime } from '../lib/runtime-lock.mjs';
@@ -146,8 +147,8 @@ test('打开核验只看这次操作之后的日志：真的全屏显示了才�
   assert.equal(presentedSince(`${log}\n${aiui(103, { event: 'presentation_result', agent_id: 'develop.rokid.a', surface: 'ASSISTANT_FULLSCREEN', outcome: 'COMMITTED' })}`, { agentId: 'develop.rokid.a', since: 100 }), true);
   assert.equal(presentedSince(`${log}\n${aiui(103, { event: 'presentation_result', agent_id: 'develop.rokid.a', surface: 'ASSISTANT_CARD', outcome: 'COMMITTED' })}`, { agentId: 'develop.rokid.a', since: 100 }), false, '退回卡片不算全屏');
   assert.equal(instanceReady(log, { operationId: 'op', since: 100 }), true);
-  assert.equal(teardownSince(log, 100), true);
-  assert.equal(teardownSince(log, 102.5), false);
+  assert.equal(returnBegunSince(log, 100), true);
+  assert.equal(returnBegunSince(log, 102.5), false);
 });
 
 /** 假 adb：按命令内容应答，记下每次调用。 */

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDeviceLogs, isNetworkSerial } from '../lib/node/device-logs.mjs';
 import { createDeviceService, soleDeviceSerial } from '../lib/node/device-service.mjs';
-import { nullDeviceLogs } from '../lib/node/device-logs.mjs';
+import { nullDeviceLogs } from './support/device-logs.mjs';
 import { disableWifiAdb, enableWifiAdb, parseWifiStatus, recallWifiTarget, reconnectRemembered } from '../lib/node/device-wifi.mjs';
 import { parseSubcommand } from '../lib/node/device-e2e.mjs';
 import { normalizeTrace, traceSummary } from '../lib/imu-trace.mjs';

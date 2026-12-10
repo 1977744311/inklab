@@ -13,7 +13,6 @@ const stampNow = () => { lastStamp = Math.max(lastStamp + 16, Date.now()); retur
 
 /** 输入要打到哪些舞台：主舞台恒在，副舞台看「镜像输入」开关。 */
 export function inputTargets() {
-  if (state.inputScope) return state.stages.filter((st) => st?.view && st.id === state.inputScope);
   return state.stages.filter((st) => st && st.view && (st.primary || $('mirror').checked));
 }
 

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { hashFile, bundleHash, createSourceStamp, explainStampDiff } from '../lib/stamp.mjs';
+import { hashFile, bundleHash, createSourceStamp } from '../lib/stamp.mjs';
 
 const ENGINE = { build: '0.17.0-daily.202608180107', wasmSha256: 'a08b26b9514ad082f36941b4d1fd057e' };
 const VIEW = { width: 480, height: 352, scaleFactor: 2 };
@@ -35,7 +35,8 @@ test('新增或删除文件都换指纹（少打一个页面进包也是画面�
 test('引擎构建变了就换指纹——Craft 同时挂 0.16.1 与 0.17.0-daily，换引擎重排版是真会发生的', () => {
   const other = createSourceStamp({ files: FILES, engine: { ...ENGINE, build: '0.16.1' }, viewport: VIEW });
   assert.notEqual(other.stamp, stampOf().stamp);
-  assert.deepEqual(explainStampDiff(stampOf(), other).map((d) => d.part), ['engineBuild']);
+  assert.notEqual(other.parts.engineBuild, stampOf().parts.engineBuild);
+  assert.equal(other.parts.bundleHash, stampOf().parts.bundleHash, '只换引擎，源码那一份分量不动');
 });
 
 test('画布尺寸/DPR 变了就换指纹：换个尺寸截的图不是同一张证据', () => {
@@ -61,16 +62,6 @@ test('空文件表直接抛：空指纹会让任意两次运行都"匹配"', () 
 test('文本与字节按同一口径哈希：同内容不该因载体类型算出两个指纹', () => {
   assert.equal(hashFile('abc'), hashFile(new TextEncoder().encode('abc')));
   assert.throws(() => hashFile(42), /只接受/);
-});
-
-test('指纹差异要说清是哪一部分变了，而不只是「不一样」', () => {
-  const a = stampOf();
-  const b = createSourceStamp({
-    files: { ...FILES, 'app.js': 'changed' },
-    engine: { ...ENGINE, build: '0.16.1' }, viewport: { ...VIEW, width: 960 },
-  });
-  assert.deepEqual(explainStampDiff(a, b).map((d) => d.part).sort(),
-    ['bundleHash', 'engineBuild', 'viewport']);
 });
 
 test('对外展示取 12 位，完整值与各分量都留着备查', () => {

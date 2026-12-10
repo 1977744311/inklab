@@ -79,7 +79,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `recording.js` / `input.js` | `recordings`、`recording`、`shots` |
 | `inklab.js`（装配） | `allowExternal`、`players` 与全部自动化方法 |
 
-已知卫生问题：`player-count` 在 5 处各自从 URL 解析（→ T-016）；`state.inputScope` 只读不写（→ T-003）；内部字段随 `window.__inklab` 泄漏（→ Q-005）。
+已知卫生问题：`player-count` 在 5 处各自从 URL 解析（→ T-016）；内部字段随 `window.__inklab` 泄漏（→ Q-005）。
 
 ## 8. 大模块（混多个关注点）
 
@@ -100,3 +100,16 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `local-state.test.mjs`、`package.test.mjs` | 本机状态不入库、不进 npm 包 |
 
 仍由 ESLint 兜底的另一半：浏览器侧文件不给 Node 全局（`no-undef` 抓 `process`/`Buffer`，见 `eslint.config.mjs`）。
+
+## 10. 对外公开面（下游实测）
+
+仓库之外的代码取用 InkLab 的方式（2026-12 对同级 `aiui-*` 产品仓库的只读扫描）：
+
+| 方式 | 取用内容 |
+| --- | --- |
+| Node 侧 `import`（`@aiui/inklab/lib/*`、`.cache/inklab/lib/*`） | `createDriver`、`cassetteKey`/`normalizeRequestBody`、`createBluetoothSimulator`、`createMediaCapabilities`、aix/bundle 工具、`createInkLabServer`（含旧参数名 `appDir`）、`buildPageUrl`、`createCdp`/`launchChrome`/`waitForHostReady`/`evalInPage` |
+| 浏览器页面里的 `import('/host/…')`（场景脚本） | `host/inklab/state.js` 的 `state`（读 `previewMode`、`lighting`）、`host/inklab/recording.js` 的 `stageRecorder`、`host/lib/lighting.mjs` 的 `compositePreviewCanvas` |
+| `window.__inklab` | `stages`、`startRecording`、`stopRecording`、`recording`、`driver`、`runScenario`、`press` |
+| 命令行 | `bin/inklab-e2e.mjs`（`--runtime`、`--scenario`、`--report-dir`、`--no-video`、`--scenario-timeout`） |
+
+单一登记处是 `__tests__/support/architecture-rules.mjs` 的 `PUBLIC_SURFACE`（决策见 ADR-0002）；`package.json` 的 `./lib/*` 通配出口让整个 `lib/` 事实上可被 import，是否收窄见 Q-007。
