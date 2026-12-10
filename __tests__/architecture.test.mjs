@@ -10,7 +10,7 @@ import { ROOT, isLocalState, listFiles } from './support/sources.mjs';
 import { scanRepo, findCycles, resolveSpecifier } from './support/module-graph.mjs';
 import {
   danglingImports, missingNamedImports, layerViolations, browserViolations, nonBuiltinImports, orphanModules, unusedExports,
-  missingPublicSurface, unresolvedElementIds,
+  missingPublicSurface, unresolvedElementIds, modulesWithoutHeader,
 } from './support/architecture-rules.mjs';
 
 const repo = scanRepo();
@@ -78,6 +78,10 @@ test('Node 侧只 import node: 内置与仓库内文件：包没有运行时依�
 test('每个产品模块都能从某个入口走到：没人 import 的模块是死文件，或只靠副作用生效而静默失效', async () => {
   const entries = (await htmlPages()).flatMap((page) => page.entries);
   assert.deepEqual(orphanModules(await repo, entries), [], '入口：bin/、scripts/、host/*.html 的 <script>，以及 EXTRA_ENTRIES');
+});
+
+test('每个产品模块以一段职责说明开头：打开文件先看到它负责什么', async () => {
+  assert.deepEqual(modulesWithoutHeader(await repo), [], '在文件开头（shebang 之后）写一行「文件名 — 它负责什么」');
 });
 
 test('脚本按 id 取的元素都在页面 HTML 里：改了一边忘了另一边，要等那个面板被用到才炸', async () => {

@@ -201,6 +201,18 @@ export function unresolvedElementIds(modules, pages) {
   return [...found].sort();
 }
 
+/**
+ * 没有职责说明的产品模块：文件开头（可选的 shebang 之后）必须是一段注释，说清这个文件负责什么——
+ * 打开文件的人（包括并行干活的 Agent）先看到它的边界，再看实现。测试、示例工程、仓库根配置不管。
+ * 只认「有没有开头注释」，写得好不好是评审的事；放在 import 之后的说明不算。
+ */
+export function modulesWithoutHeader(modules) {
+  return [...modules.values()]
+    .filter((m) => isProduct(m.file) && areaOf(m.file) !== 'root' && !m.hasHeader)
+    .map((m) => m.file)
+    .sort();
+}
+
 /** 公开面表里登记了、但模块或导出已经不存在的项。 */
 export function missingPublicSurface(modules, surface = PUBLIC_SURFACE) {
   const found = [];

@@ -1,3 +1,5 @@
+// workbench-modes.js — 页首「模拟器 / USB 真机 / 真机 + 模拟器」三个页面的切换链接，切换时带上该保留的 URL 参数（PAGE_PARAMS）。
+
 import { forwardedParams } from '/host/lib/page-params.mjs';
 
 const nav = document.querySelector('.workbench-modes');

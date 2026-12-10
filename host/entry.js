@@ -1,3 +1,5 @@
+// entry.js — 模拟器页（index.html）的入口：读 manifest、按「应用 + 座位」装好隔离存储，再装载 /host/inklab.js。
+// 存储必须在应用代码运行之前换好，所以页面只加载这个入口，不直接加载 inklab.js。
 import { installPlayerStorage } from '/host/lib/player-storage.mjs';
 
 try {

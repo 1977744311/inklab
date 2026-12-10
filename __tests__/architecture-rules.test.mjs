@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { parseModule } from './support/module-graph.mjs';
 import {
   danglingImports, missingNamedImports, layerViolations, browserViolations, nonBuiltinImports, orphanModules, unusedExports,
-  missingPublicSurface, unresolvedElementIds,
+  missingPublicSurface, unresolvedElementIds, modulesWithoutHeader,
 } from './support/architecture-rules.mjs';
 
 /** { 路径: 源码 } → 模块图。 */
@@ -192,6 +192,23 @@ test('按 id 取元素：本页取法要在这张页面里有；跨文档取法�
     'host/b.js → #present（host/two.html）',
     'host/shared.js → #both（host/two.html）',
   ]);
+});
+
+test('职责说明：文件开头（shebang 之后）是注释才算；import 之后的注释、空文件不算；测试、示例工程、仓库根配置不管', () => {
+  const modules = graph({
+    'lib/line.mjs': '// line.mjs — 说明\nexport const a = 1;',
+    'lib/block.mjs': '/** 说明 */\nexport const b = 1;',
+    'lib/blank-first.mjs': '\n\n// 前面有空行也行\nexport const c = 1;',
+    'bin/shebang.mjs': '#!/usr/bin/env node\n// shebang 之后的说明\nimport \'../lib/line.mjs\';',
+    'lib/late.mjs': "import './line.mjs';\n// 说明在 import 之后：不算\nexport const d = 1;",
+    'bin/shebang-bare.mjs': "#!/usr/bin/env node\nimport '../lib/line.mjs';",
+    'lib/empty.mjs': '',
+    'lib/code-first.mjs': 'export const e = 1; // 行尾注释不算开头',
+    '__tests__/x.test.mjs': 'export const t = 1;',
+    'fixtures/app/a.js': 'export const f = 1;',
+    'eslint.config.mjs': 'export default [];',
+  });
+  assert.deepEqual(modulesWithoutHeader(modules), ['bin/shebang-bare.mjs', 'lib/code-first.mjs', 'lib/empty.mjs', 'lib/late.mjs']);
 });
 
 test('公开面表里的名字必须真实存在', () => {

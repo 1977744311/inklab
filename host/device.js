@@ -1,3 +1,5 @@
+// device.js — USB 真机工作台（/device）的页面脚本：连接与推送、命令与场景、真机日志流、模拟 IMU 与头部圆盘、主题与侧栏。
+// 这一页的 window.__inklab 就是下面的 state；与服务端的 /api/device/* 对话。
 import { createMirrorView } from '/host/device-mirror.js';
 import { createHeadPad } from '/host/head-pad.js';
 import { headPoseReadings } from '/host/lib/head-pose.mjs';

@@ -97,6 +97,7 @@ function elementIdsOf(call) {
  *   target 是仓库内相对路径，外部模块为 null。
  * exports: 对外暴露的名字（含 'default'）。reexportAll: `export * from` 的目标路径。
  * elementIds: 脚本按 id 取元素的字面量 { id, foreign }（取法见 elementIdsOf）。
+ * hasHeader: 文件开头（可选的 shebang 之后）是不是一段注释。
  * references(name): 本模块自己引用 name 的次数——不含声明、导出清单、属性名、以及它自己函数体内的递归。
  */
 export function parseModule(file, source) {
@@ -170,6 +171,7 @@ export function parseModule(file, source) {
     exports: [...new Set(exports)],
     reexportAll,
     elementIds,
+    hasHeader: /^(?:#![^\n]*\n)?\s*(?:\/\/|\/\*)/.test(source),
     references: (name) => refs.get(name) ?? 0,
   };
 }

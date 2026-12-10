@@ -1,3 +1,5 @@
+// players.js — 多玩家页（/?players=N）：每个座位一个 iframe（各自一份完整的模拟器页），这里做座位切换与按键路由，
+// 并把全部座位汇总成 window.__inklab（facade 里没有的成员落到第一个玩家）。
 import { createPlayerRouter, playerCount, playerUrl } from '/host/lib/multiplayer.mjs';
 
 const $ = (id) => document.getElementById(id);
