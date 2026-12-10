@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { inflateRaw } from 'node:zlib';
 import { promisify } from 'node:util';
+import { posix } from 'node:path';
 
-import { listAixEntries, readAix, toBundleFiles, versionOf } from '../lib/aix.mjs';
+import { isAixPath, listAixEntries, readAix, toBundleFiles, versionOf } from '../lib/aix.mjs';
 import { isTextPath, buildManifest, validateManifest } from '../lib/bundle.mjs';
 
 const inflate = async (buf) => new Uint8Array(await promisify(inflateRaw)(buf));
@@ -62,4 +63,16 @@ test('不是 zip 就明确报错，不返回半个空表让人以为包是空的
 
 test('没注入 inflate 直接抛：本模块刻意不绑环境，浏览器与 node 各给各的解压', async () => {
   await assert.rejects(() => readAix(new Uint8Array(0)), /需要注入 inflate/);
+});
+
+test('isAixPath：文件名（最后一段）以 .aix 结尾、不分大小写、.aix 前面还有主文件名；不含反斜杠的路径与 posix.extname 一致', () => {
+  const cases = [
+    ['app.aix', true], ['/tmp/dir.v1/APP.AIX', true], ['a.b.aix', true], ['x/.hidden.aix', true], ['C:\\pkgs\\app.Aix', true],
+    ['app.aix.bak', false], ['app.aixx', false], ['aix', false], ['.aix', false], ['x/.aix', false], ['C:\\pkgs\\.aix', false],
+    ['dir.aix/app', false], ['dir.aix\\app', false], ['pkg-aix', false], ['', false],
+  ];
+  for (const [path, expected] of cases) {
+    assert.equal(isAixPath(path), expected, path);
+    if (!path.includes('\\')) assert.equal(isAixPath(path), posix.extname(path).toLowerCase() === '.aix', `${path}：与 extname 一致`);
+  }
 });
