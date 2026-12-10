@@ -36,7 +36,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 
 | 领域 | 模块 | 权威点 |
 | --- | --- | --- |
-| 能力模拟 | `lib/caps/*`、`lib/driver.mjs`、`lib/imu-trace.mjs`、`lib/head-pose.mjs`、`lib/sensor-trace.mjs` | 引擎方法/事件表、传感器名表 `SENSOR_NAMES` 与重力常量 `GRAVITY` 在 `caps/contract.mjs`；轨迹文件格式在 `imu-trace.mjs`；输入校验与按键时序在 `driver.mjs`；能力里收字节（照片、蓝牙特征值）的统一入口 `copyBytes` 在 `caps/bytes.mjs` |
+| 能力模拟 | `lib/caps/*`、`lib/driver.mjs`、`lib/imu-trace.mjs`、`lib/head-pose.mjs`、`lib/sensor-trace.mjs` | 引擎方法/事件表、传感器名表 `SENSOR_NAMES` 与重力常量 `GRAVITY` 在 `caps/contract.mjs`；轨迹文件格式与「名字#段落」引用的解析（`parseTraceRef`）在 `imu-trace.mjs`；输入校验与按键时序在 `driver.mjs`；能力里收字节（照片、蓝牙特征值）的统一入口 `copyBytes` 在 `caps/bytes.mjs` |
 | 截图基线与证据 | `lib/shots.mjs`、`lib/stamp.mjs`、`lib/evidence.mjs`、`lib/frame-hash.mjs`、`lib/lighting.mjs`、`lib/recording.mjs` | 指纹输入只在 `stamp.mjs`（兼容面）；像素比对与基线仓库在 `shots.mjs` |
 | 工程来源 | `lib/bundle.mjs`、`lib/aix.mjs`、`lib/node/project-source.mjs` | 哪些文件进引擎包：`bundle.mjs` |
 | 工作台服务 | `lib/node/serve.mjs`、`serve-static.mjs`、`serve-llm.mjs`、`serve-watch.mjs`、`app-config.mjs`、`lib/multiplayer.mjs`、`lib/page-params.mjs`、`lib/node/loopback.mjs` | 装配、入口校验（Host/跨站）、manifest 在 `serve.mjs`；Host 头是不是回环名只在 `loopback.mjs`（serve 的入口校验、真机 HTTP 面、IMU 实时通道 upgrade 共用，ESLint 守着）；文件路由表与路径安全在 `serve-static.mjs`；LLM 配置与转发在 `serve-llm.mjs`；热重载（攒批、忽略表、SSE）在 `serve-watch.mjs`；`inklab.config.json` 校验在 `app-config.mjs`；页面 URL 参数总表与转发名单在 `page-params.mjs`；多玩家的 URL 协议（`playerUrl` 写、`seatCountFromSearch` 读、`playerCount` 校验）在 `multiplayer.mjs` |

@@ -1,7 +1,9 @@
 // imu-library.js — 模拟器读工程里的 IMU 轨迹（<app>/e2e/traces/*.json，格式见 lib/imu-trace.mjs）。
 // 场景里用 lab.imu，控制台的「录制轨迹」下拉框也用它；真机录下来的轨迹和这里读的是同一批文件。
 
-import { normalizeTrace, playTraceInSimulator, rebaseOrientation, sliceTrace, traceSummary } from '/host/lib/imu-trace.mjs';
+import {
+  normalizeTrace, parseTraceRef, playTraceInSimulator, rebaseOrientation, sliceTrace, traceSummary,
+} from '/host/lib/imu-trace.mjs';
 import { applyHeadPose } from '/host/lib/head-pose.mjs';
 import { readProjectFile } from '/host/lib/project-file.mjs';
 import { state } from '/host/inklab/state.js';
@@ -15,15 +17,8 @@ export function projectTraceIds() {
     .map((p) => p.replace(/^e2e\/traces\//, '').replace(/\.json$/, ''));
 }
 
-/** 「名字」或「名字#段落」。 */
-function parseRef(ref) {
-  const text = String(ref || '');
-  const at = text.indexOf('#');
-  return at < 0 ? { id: text, segment: '' } : { id: text.slice(0, at), segment: text.slice(at + 1) };
-}
-
 export async function loadProjectTrace(ref) {
-  const { id } = parseRef(ref);
+  const { name: id } = parseTraceRef(ref);
   if (cacheOwner !== state.info) { cache.clear(); cacheOwner = state.info; } // 工程重载后重新读
   if (!cache.has(id)) {
     if (!projectTraceIds().includes(id)) throw new Error(`工程里没有轨迹 e2e/traces/${id}.json（有：${projectTraceIds().join('、') || '无'}）`);
@@ -35,8 +30,8 @@ export async function loadProjectTrace(ref) {
 
 /** 截好要放的那一段（段落可以写在 ref 里，也可以在 options 里给）。 */
 export async function pickTrace(ref, { segment, sensors, from, to } = {}) {
-  const parsed = parseRef(ref);
-  const trace = await loadProjectTrace(parsed.id);
+  const parsed = parseTraceRef(ref);
+  const trace = await loadProjectTrace(parsed.name);
   const seg = segment || parsed.segment || undefined;
   return seg || sensors || from !== undefined || to !== undefined ? sliceTrace(trace, { segment: seg, sensors, from, to }) : trace;
 }
@@ -57,7 +52,7 @@ export function createLabImu(sensorCaps) {
     load: loadProjectTrace,
     async summary(ref) { return traceSummary(await loadProjectTrace(ref)); },
     async segment(ref) {
-      const { id, segment } = parseRef(ref);
+      const { name: id, segment } = parseTraceRef(ref);
       const trace = await loadProjectTrace(id);
       const found = trace.segments.find((s) => s.id === segment);
       if (!found) throw new Error(`轨迹 ${id} 里没有段落 ${segment}`);

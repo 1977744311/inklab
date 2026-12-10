@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createImuControl, imuAgent, parseTraceRef } from '../lib/node/device-imu.mjs';
+import { createImuControl, imuAgent } from '../lib/node/device-imu.mjs';
 import { acceptWebSocket } from '../lib/node/ws-lite.mjs';
 import { createDeviceLogs, parseLogLine } from '../lib/node/device-logs.mjs';
 import { createDeviceService } from '../lib/node/device-service.mjs';
@@ -47,7 +47,6 @@ test('调试包按模式改名：（调试）→（调试·IMU 回放）；实�
   assert.equal(imuAgent(agent, 'replay').agentName, '整活（调试·IMU 回放）');
   assert.deepEqual(imuAgent(agent, 'live').permissions, ['audio', 'accelerometer', 'network']);
   assert.equal(imuAgent({ agentName: '自定义', permissions: [] }, 'record').agentName, '自定义·IMU 录制');
-  assert.deepEqual(parseTraceRef('guided#nod'), { name: 'guided', segment: 'nod' });
 });
 
 test('IMU 控制：选模式要有轨迹和段落；录制收进来能存成工程轨迹，不覆盖已有文件', async (t) => {

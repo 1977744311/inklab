@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  RECORD_PREFIX, createRecordingAssembler, decodeRecordLine, encodeTrace, normalizeTrace, playTraceInSimulator, rebaseOrientation,
-  sliceTrace, traceFileName, traceSummary,
+  RECORD_PREFIX, createRecordingAssembler, decodeRecordLine, encodeTrace, normalizeTrace, parseTraceRef, playTraceInSimulator,
+  rebaseOrientation, sliceTrace, traceFileName, traceSummary,
 } from '../lib/imu-trace.mjs';
 
 test('读旧格式：样本数组与 { sensor, speed, samples } 都认，时间零点挪到第一条样本', () => {
@@ -115,6 +115,16 @@ test('轨迹名：小写字母数字点横线下划线', () => {
   assert.equal(traceFileName('rg1-guided'), 'rg1-guided.json');
   assert.throws(() => traceFileName('../x'), /轨迹名/);
   assert.throws(() => traceFileName('Nod'), /轨迹名/);
+});
+
+test('轨迹引用：「名字」或「名字#段落」，外圈留白不计，只认第一个 #', () => {
+  assert.deepEqual(parseTraceRef('guided'), { name: 'guided', segment: '' });
+  assert.deepEqual(parseTraceRef('guided#nod'), { name: 'guided', segment: 'nod' });
+  assert.deepEqual(parseTraceRef('  guided#nod  '), { name: 'guided', segment: 'nod' });
+  assert.deepEqual(parseTraceRef('guided#'), { name: 'guided', segment: '' });
+  assert.deepEqual(parseTraceRef('#nod'), { name: '', segment: 'nod' });
+  assert.deepEqual(parseTraceRef('a#b#c'), { name: 'a', segment: 'b#c' });
+  for (const empty of ['', '   ', null, undefined]) assert.deepEqual(parseTraceRef(empty), { name: '', segment: '' });
 });
 
 test('rebaseOrientation：第一条变成单位四元数，之后是相对它的转动；加速度计不动', () => {
