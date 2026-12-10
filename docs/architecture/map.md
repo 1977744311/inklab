@@ -126,7 +126,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `loopback.test.mjs`、`device-http.test.mjs`、`device-imu.test.mjs`、`serve-security.test.mjs` | 哪些 Host 算本机只有一个答案：`support/loopback-hosts.mjs` 的样本同时喂给 `isLoopbackHost`、真机 HTTP 面、IMU 实时通道 upgrade 与整个服务的入口校验 |
 | `hash.test.mjs` | `sha256Hex`/`md5Hex` 的算法与编码（公开标准向量）；锁目录名与浏览器存储命名空间的派生各由 `device-lock.test.mjs`、`serve-manifest.test.mjs` 独立钉住 |
 | `adb.test.mjs`、`device-wifi.test.mjs` | adb 传输：可执行文件解析（环境变量现读）、列设备/截屏/shell 的 argv、单设备选择、无线重连并入「能用的设备」 |
-| `serve-{manifest,llm,watch,security,runtimes}.test.mjs`（共用 `support/serve-sandbox.mjs`） | serve 层的行为：manifest 字段与路由表、LLM 配置到转发、热重载接线、入口校验、默认运行时选择 |
+| `serve-{manifest,llm,watch,security,runtimes}.test.mjs`（共用 `support/serve-sandbox.mjs`） | serve 层的行为：manifest 字段与路由表、LLM 配置到转发、热重载接线、入口校验、默认运行时选择；页面入口的玩家数不合法回 400 并带原因（不是兜底的 500） |
 | ESLint `no-restricted-syntax`（`eslint.config.mjs`） | `runtimes.lock.json`、`llm.local.json`、lane 文件名的字面量，adb 可执行文件（`'adb'`/`'ADB'` 字面量与 `.ADB` 读取），`createHash('sha256'\|'md5')`（含 `crypto.createHash(...)` 成员调用），以及含 `localhost` 的正则字面量（Host 头判断），只许出现在定义它们的模块（新增这类约束加在同一条规则里） |
 
 仍由 ESLint 兜底的另一半：浏览器侧文件不给 Node 全局（`no-undef` 抓 `process`/`Buffer`，见 `eslint.config.mjs`）。

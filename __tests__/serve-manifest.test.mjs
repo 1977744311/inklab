@@ -164,6 +164,18 @@ test('路由表：找不到的一律 404，不外泄', async () => {
   });
 });
 
+test('页面路由：玩家数不合法是 400 并带原因，不是兜底的 500', async () => {
+  await withLab({}, async (lab) => {
+    for (const bad of ['junk', '0', '7', '1.5', '']) {
+      const res = await get(lab, `/?players=${bad}`);
+      assert.equal(res.status, 400, `players=${JSON.stringify(bad)}`);
+      assert.match(await res.text(), /1–6/, '说清楚合法范围');
+    }
+    assert.equal((await get(lab, '/index.html?players=9')).status, 400, '/index.html 同一个入口');
+    assert.equal((await get(lab, '/?players=6')).status, 200, '合法的上界照常');
+  });
+});
+
 test('页面路由：/ 按玩家数选页，/device 是真机工作台', async () => {
   await withLab({}, async (lab) => {
     const title = async (path) => /<title>([^<]*)<\/title>/.exec(await (await get(lab, path)).text())?.[1];
