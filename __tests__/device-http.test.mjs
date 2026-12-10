@@ -5,6 +5,7 @@ import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDeviceHandler } from '../lib/node/device-http.mjs';
+import { FOREIGN_HOSTS, LOOPBACK_HOSTS } from './support/loopback-hosts.mjs';
 
 const TOKEN = 'session-token';
 
@@ -81,12 +82,19 @@ test('不是 /api/device/ 的请求不归它管', async (t) => {
 test('入口校验：非本机 Host、跨源 Origin、cross-site 都在碰服务之前被挡', async (t) => {
   const { service, calls } = fakeService();
   const base = await withHandler(t, { service });
-  for (const headers of [{ Host: 'rebound.invalid:8790' }, { Host: 'localhost' }, { Origin: 'https://elsewhere.invalid' }, { 'sec-fetch-site': 'cross-site' }]) {
+  for (const headers of [{ Host: 'rebound.invalid:8790' }, { Origin: 'https://elsewhere.invalid' }, { 'sec-fetch-site': 'cross-site' }]) {
     const response = await call(base, { path: '/api/device/status', headers });
     assert.equal(response.status, 403);
     assert.match(response.json.error, /只允许本机同源/);
   }
+  // 哪些 Host 算本机，与服务的其余路由是同一个答案（loopback.mjs），不在这里另有一套
+  for (const host of FOREIGN_HOSTS) {
+    assert.equal((await call(base, { path: '/api/device/status', headers: { Host: host } })).status, 403, host);
+  }
   assert.deepEqual(calls, []);
+  for (const host of LOOPBACK_HOSTS) {
+    assert.equal((await call(base, { path: '/api/device/status', headers: { Host: host } })).status, 200, host);
+  }
   assert.equal((await call(base, { path: '/api/device/status', headers: { Host: 'localhost:8790', Origin: 'http://localhost:8790' } })).status, 200);
   const same = await call(base, { path: '/api/device/status' });
   assert.equal(same.status, 200);

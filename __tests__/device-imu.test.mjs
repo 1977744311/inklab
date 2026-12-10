@@ -12,6 +12,7 @@ import { createDeviceService } from '../lib/node/device-service.mjs';
 import { createSensorCapabilities } from '../lib/caps/sensors.mjs';
 import { readAppConfig } from '../lib/node/app-config.mjs';
 import { RECORD_PREFIX, encodeTrace, normalizeTrace } from '../lib/imu-trace.mjs';
+import { FOREIGN_HOSTS, LOOPBACK_HOSTS } from './support/loopback-hosts.mjs';
 
 const TRACE = encodeTrace(normalizeTrace({
   name: 'guided', device: { model: 'RG_glasses', source: 'guided' },
@@ -328,14 +329,22 @@ test('推送实时模式：要有 InkLab 服务端口；做 adb reverse，包里
 });
 
 test('实时通道的 upgrade 只认本次会话的令牌和本机地址', async (t) => {
-  const { service } = await pushFixture(t, { port: 4567 });
-  const ended = [];
-  const socket = { end: (text) => ended.push(text), write() {}, on() {}, setNoDelay() {} };
-  const req = (host) => ({ headers: { host, upgrade: 'websocket', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' } });
-  service.imu.upgrade(req('127.0.0.1:4567'), socket, Buffer.alloc(0), new URL('http://x/api/device/imu/live/wrong'));
-  service.imu.upgrade(req('evil.example:4567'), socket, Buffer.alloc(0), new URL('http://x/api/device/imu/live/wrong'));
-  assert.equal(ended.length, 2);
-  assert.match(ended[0], /403/);
+  const { service, builds } = await pushFixture(t, { port: 4567 });
+  await service.imu.setMode({ mode: 'live' });
+  await service.push();
+  const token = /\/api\/device\/imu\/live\/([0-9a-f]{32})/.exec(builds[0].config)[1];
+  const attempt = (host, tokenInPath) => {
+    const written = [];
+    const ended = [];
+    const socket = { end: (text) => ended.push(text), write: (data) => written.push(String(data)), on() {}, setNoDelay() {} };
+    const req = { headers: { host, upgrade: 'websocket', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' } };
+    service.imu.upgrade(req, socket, Buffer.alloc(0), new URL(`http://x/api/device/imu/live/${tokenInPath}`));
+    return { accepted: written.some((text) => text.startsWith('HTTP/1.1 101')), refused: ended.some((text) => /403/.test(text)) };
+  };
+  // 哪些 Host 算本机，与服务的其余路由是同一个答案（loopback.mjs）
+  for (const host of LOOPBACK_HOSTS) assert.deepEqual(attempt(host, token), { accepted: true, refused: false }, host);
+  for (const host of FOREIGN_HOSTS) assert.deepEqual(attempt(host, token), { accepted: false, refused: true }, host);
+  assert.deepEqual(attempt('127.0.0.1:4567', 'wrong'), { accepted: false, refused: true }, '令牌不对');
 });
 
 test('模拟器回放对准绝对时刻：计时器每次晚到 3ms 也不会把 60Hz 放成 50Hz', async () => {

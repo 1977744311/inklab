@@ -6,6 +6,7 @@ import http from 'node:http';
 import { copyFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServeSandbox } from './support/serve-sandbox.mjs';
+import { FOREIGN_HOSTS, LOOPBACK_HOSTS } from './support/loopback-hosts.mjs';
 
 const FIXTURE_AIX = new URL('../fixtures/minimal.aix', import.meta.url).pathname;
 
@@ -61,7 +62,7 @@ after(async () => {
 });
 
 test('合法 Host（127.0.0.1 / localhost）照常服务', async () => {
-  for (const host of [`127.0.0.1:${lab.port}`, `localhost:${lab.port}`]) {
+  for (const host of [`127.0.0.1:${lab.port}`, `localhost:${lab.port}`, ...LOOPBACK_HOSTS]) {
     for (const path of ['/', '/api/manifest', '/app/app.json', '/host/inklab.js', '/host/lib/bundle.mjs', '/engine/ink-glue.js']) {
       const r = await request({ path, headers: { host } });
       assert.equal(r.status, 200, `${host} ${path}`);
@@ -75,7 +76,7 @@ test('Host 不是回环名（DNS 重绑定）：所有路由一律 403', async (
     '/', '/api/manifest', '/api/watch', '/app/app.json', '/host/inklab.js',
     '/runtimes/stub/ink-glue.js', '/engine/ink-glue.js', '/api/device/status', '/device',
   ];
-  for (const host of [`evil.example:${lab.port}`, `127.0.0.1.evil.example:${lab.port}`, 'localhost.evil.example']) {
+  for (const host of [`evil.example:${lab.port}`, `127.0.0.1.evil.example:${lab.port}`, 'localhost.evil.example', ...FOREIGN_HOSTS]) {
     for (const path of routes) {
       const r = await request({ path, headers: { host } });
       assert.equal(r.status, 403, `${host} ${path}`);

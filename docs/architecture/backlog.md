@@ -31,6 +31,7 @@
 | T-024 | `device-e2e.onlySerial` 与 `device-service.enable` 各写一遍「只有一副眼镜就自动选」「无线重连」 | `rg -n "soleDeviceSerial\|reconnectRemembered"` | M | M | done（B08：`readyDevices` 一份；`adb.mjs` 收走列设备与单设备选择） |
 | T-025 | 同一语义的小重复：`GRAVITY`/`9.81`、JPEG mime、`SENSOR_NAMES` 与 `TRACE_SENSORS`、`camera-mode`/`bluetooth-mode` 的 normalize 同形 | `rg -n "9\.81\|image/jpeg"` | L | L | done（B10/B11：`SENSOR_NAMES`（原 `TRACE_SENSORS` 与之逐项相同）与 `GRAVITY`（三处各写各的）都进 `caps/contract.mjs`；页面里预览/光照/相机/蓝牙/IMU 模式与传感器名下拉由 `host-markup.test.mjs` 对账；JPEG mime 与两个模式模块的同形 normalize 不合并，见 D-010） |
 | T-026 | 长按镜腿有两份实现（`driver.mjs` 虚拟时钟 / `host/inklab/input.js` 真实时钟） | `rg -n "longPress" lib host` | M | M | todo |
+| T-052 | 「Host 头是不是回环名」有三份各写各的：serve 的入口校验（端口可有可无、不分大小写）、真机 HTTP 面与 IMU 实时通道 upgrade（各自一份更严的正则：必须带端口、区分大小写）。同一台服务上，`Host: localhost` 能取 manifest，却取不了 `/api/device/status`；这是 DNS 重绑定的防线，不该有三种口径 | `rg -n "localhost" lib/node` | M | L | done（B14：`lib/node/loopback.mjs` 的 `isLoopbackHost` 一份，三处共用；ESLint 禁止别处再写含 `localhost` 的正则字面量。真机两处随之放宽到与主服务一致：带不带端口、大小写都认——放进来的仍只有两个回环名；真机 HTTP 面前面还有 serve 的这道校验，IMU 实时通道的 upgrade 不经 serve 的入口校验、这是它唯一的一层。浏览器在默认端口上发的 Host 不带端口，此前真机接口会拒掉它） |
 | T-027 | 宿主大文件：`console.js`（传感器/蓝牙块）、`stage.js`（`bootStage`）、`device.js`（hybrid 块） | 见 map.md | M | M | todo |
 
 ## 二、可执行约束（Enforceable Architecture）

@@ -28,10 +28,10 @@ export default [
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    // 单一出处：本机状态放在哪、一条 lane 在盘上叫什么、adb 可执行文件怎么定、单次摘要怎么算，只在定义它们的模块里写，别处 import
+    // 单一出处：本机状态放在哪、一条 lane 在盘上叫什么、adb 可执行文件怎么定、单次摘要怎么算、Host 头是不是回环名，只在定义它们的模块里写，别处 import
     // （见 docs/architecture/map.md §5）。新增这类约束都加在这一个 no-restricted-syntax 里：同名规则后者整体覆盖前者。
     files: ['lib/**/*.mjs', 'host/**/*.js', 'bin/**/*.mjs', 'scenarios/**/*.mjs'],
-    ignores: ['lib/node/paths.mjs', 'lib/runtime-lock.mjs', 'lib/node/adb.mjs', 'lib/node/hash.mjs'],
+    ignores: ['lib/node/paths.mjs', 'lib/runtime-lock.mjs', 'lib/node/adb.mjs', 'lib/node/hash.mjs', 'lib/node/loopback.mjs'],
     rules: {
       'no-restricted-syntax': ['error',
         { selector: "Literal[value='runtimes.lock.json']", message: '清单路径用 lib/node/paths.mjs 的 RUNTIMES_LOCK_PATH。' },
@@ -47,6 +47,10 @@ export default [
         {
           selector: "CallExpression:matches([callee.name='createHash'], [callee.property.name='createHash']):matches([arguments.0.value=/^(sha256|md5)$/], [arguments.0.quasis.length=1][arguments.0.quasis.0.value.cooked=/^(sha256|md5)$/])",
           message: '单次 sha256 / md5 摘要用 lib/node/hash.mjs 的 sha256Hex() / md5Hex()。',
+        },
+        {
+          selector: 'Literal[regex.pattern=/localhost/]',
+          message: 'Host 头是不是回环名用 lib/node/loopback.mjs 的 isLoopbackHost()，别另写一份正则。',
         },
       ],
     },

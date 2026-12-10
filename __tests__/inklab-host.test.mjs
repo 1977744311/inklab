@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseArgs, isLoopbackHost, partitionAppFiles } from '../lib/node/serve.mjs';
+import { parseArgs, partitionAppFiles } from '../lib/node/serve.mjs';
 import { safeJoin } from '../lib/node/serve-static.mjs';
 import { createDriver } from '../lib/driver.mjs';
 import { SCENARIOS } from '../scenarios/index.mjs';
@@ -35,18 +35,6 @@ test('目录穿越一律拒绝', () => {
   assert.equal(safeJoin(root, '/%2e%2e/%2e%2e/etc/passwd'), null, '百分号编码的 .. 同样要拦');
   assert.equal(safeJoin(root, '/%E0%A4%A'), null, '畸形的百分号编码当越界处理，不能抛');
   assert.equal(safeJoin(root, '/%'), null);
-});
-
-test('isLoopbackHost 只认回环名，前缀/后缀花样一律拒', () => {
-  for (const ok of ['127.0.0.1:8788', 'localhost:8788', 'LOCALHOST:1', '127.0.0.1', 'localhost']) {
-    assert.equal(isLoopbackHost(ok), true, ok);
-  }
-  for (const bad of [
-    undefined, '', 'evil.example', 'evil.example:8788', '127.0.0.1.evil.example:8788',
-    'localhost.evil.example', 'evil.example/127.0.0.1:8788', '127.0.0.1:abc', '127.0.0.2:8788', '0.0.0.0:8788',
-  ]) {
-    assert.equal(isLoopbackHost(bad), false, String(bad));
-  }
 });
 
 
