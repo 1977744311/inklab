@@ -2,6 +2,7 @@
 
 import { CAMERA_MODES } from '/host/lib/camera-mode.mjs';
 import { BLUETOOTH_MODES } from '/host/lib/bluetooth-mode.mjs';
+import { seatCountFromSearch } from '/host/lib/multiplayer.mjs';
 import { createShotStore } from '/host/lib/shots.mjs';
 import { createSourceStamp } from '/host/lib/stamp.mjs';
 import { findScenario, hostFetch, primaryStage, state } from '/host/inklab/state.js';
@@ -18,7 +19,7 @@ export function stampFor(scenarioId) {
   const { files } = state.lastLoad;
   const fixtureParts = [];
   if (main.widget) fixtureParts.push(`widget:${main.widget}`);
-  const players = Number(new URLSearchParams(location.search).get('player-count') || 1);
+  const players = seatCountFromSearch(location.search);
   if (players > 1) fixtureParts.push(`players:${players}`);
   // 默认 E2E 口径保持旧 stamp：Studio 黑底 + mock 相机/蓝牙 + llm off 不额外加噪。
   // 背景叠加规则进指纹，避免沿用旧 screen 混合的截图基线。

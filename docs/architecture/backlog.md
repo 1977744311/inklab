@@ -20,8 +20,8 @@
 | T-013 | 目录遍历 `walk` 有 3 份（serve 的一份已无人用） | `rg -n "function walk" lib` | L | L | done（B11，收窄：`serve` 那份已随 T-003 删除；剩下的两份语义不同，不合并，见 D-009；顺手删掉 `imu-build.walk` 从没被读过的 `base` 形参） |
 | T-014 | 本机状态路径（`ROOT`、`runtimes.lock.json`、`.engine`、`llm.local.json`、`.runs`）在 serve/fetch-engine/matrix/device-e2e 各拼一次；cacheDir 越界检查两份；引擎产物文件名 `ink-glue.js`/`engine.wasm` 散落 6 处（含宿主 URL） | `rg -n "runtimes\.lock\.json\|ink-glue\.js\|engine\.wasm" lib host` | H | M | done（B04：`paths.mjs`、`engine-store.mjs`、`LANE_FILES`，ADR-0003） |
 | T-015 | 「请求的运行时 → lane」有 3–4 套实现（`resolveRuntimeId`/`selectRuntimeIds`/`e2e.resolveRequestedRuntimes`/`matrix`），另有 5 处各自从 manifest 里滤「本机可用的 lane」 | `rg -n "resolveRuntimeId\|selectRuntimeIds\|resolveRequestedRuntimes"` | H | M | done（B05：`resolveRuntimeNames`、`manifestRuntimeRegistry`；matrix 与其余入口「按整份清单 / 按本机可用」的差别仍是 Q-006） |
-| T-016 | 多玩家个数 `player-count` 在宿主 5 处各自从 `location.search` 解析 | `rg -n "player-count" host` | M | L | todo |
-| T-017 | 工作台 URL 参数名/规范化/构造分散：宿主各处 `URLSearchParams`、`e2e.buildPageUrl`、`workbench-modes.js` 的转发白名单（已与实际读取方漂移） | `rg -n "searchParams\|URLSearchParams" host lib` | H | M | todo |
+| T-016 | 多玩家个数 `player-count` 在宿主 5 处各自从 `location.search` 解析 | `rg -n "player-count" host` | M | L | done（B13：`multiplayer.mjs` 的 `seatCountFromSearch`，与写入它的 `playerUrl` 同处；五处读取点〔含基线指纹里的 `players:N`〕迁完。合法值取值行为不变，不合法值此前五处各算各的，现在一律按单人） |
+| T-017 | 工作台 URL 参数名/规范化/构造分散：宿主各处 `URLSearchParams`、`e2e.buildPageUrl`、`workbench-modes.js` 的转发白名单（已与实际读取方漂移） | `rg -n "searchParams\|URLSearchParams" host lib` | H | M | done（B13，收窄：`lib/page-params.mjs` 登记全部 20 个参数并给出「切换工作台模式时是否带过去」，`workbench-modes.js` 的私有白名单删除、改用 `forwardedParams`；`page-params.test.mjs` 用 AST 扫描产品代码对 URLSearchParams 的读写，与登记表逐项对账。各参数的规范化留在懂它的模块里——相机/蓝牙/运行时/LLM 早已是 `xxxFromSearch(search)` 的形状，宿主里再套一层统一读取器只会多一层转发。实测漂移：转发名单里确有 `runtime`，Q-002 原说丢了它是误记） |
 | T-018 | 命令行解析有 5 套手写循环；`--allow-external`/`--players`/`--scenario`/`--runtime`/`--llm` 语义复制粘贴 | `rg -n "function parse(E2e\|Matrix\|Device)?Args" lib` | H | M | done（B10，收窄：真正重复的是取值域和跨命令的命令行契约——`--llm`/`--preview`/`--lighting`/`--imu` 的合法值各只剩一份，matrix 交给 e2e 的命令行抽成 `e2eChildArgs` 并与 `parseE2eArgs` 对拍；循环本身不合并，见 D-006） |
 | T-019 | 宿主 UI 重复：主题应用（`prefs.js` vs `device.js`）、`$` 取元素 4 份 | `rg -n "const \$ =" host` | L | L | todo |
 | T-020 | `serve.mjs` 696 行混了静态服务策略、热重载批处理、LLM 配置合并+转发、运行时注册表、设备路由接线；多个纯函数只为单测而导出 | 见 map.md「大模块」 | H | M | done（B07：拆出 `serve-static`/`serve-llm`/`serve-watch`，`serve.mjs` 只剩装配与入口校验；运行时注册表 `loadRuntimeRegistry` 是 serve 独用，留在原处） |
@@ -55,7 +55,7 @@
 | ID | 事项 | 为什么不能自己定 |
 | --- | --- | --- |
 | Q-001 | `players.html`（多玩家网格）不加载 `theme-init.js`/`theme.css`，忽略用户的浅色/深色偏好，`players.css` 自带一套暗色硬编码 | 属于可见外观变化 |
-| Q-002 | `workbench-modes.js` 切换「模拟器/真机/并排」时只转发白名单里的参数，丢失 `widget`/`runtime`/`player` 等 | 可见导航行为变化（倾向视为缺陷，但需确认丢参是否有意） |
+| Q-002 | 切换「模拟器/真机/并排」时只转发 `PAGE_PARAMS` 里 `forward: true` 的参数（`lib/page-params.mjs`），丢失 `widget`（预览入口）；`player`/`player-count`/`embedded` 是座位身份，不带是对的，`runtime` 其实在转发之列 | 要不要带 `widget`：把登记表里它的 `forward` 翻成 `true` 即可，但这是可见的导航行为变化（倾向视为缺陷，需确认丢参是否有意） |
 | Q-003 | `inklab-device <app> --scenario` 在代码里强制 `--serial`，`docs/device.md` 写「只有一副眼镜可省略」 | 要改代码还是改文档，取决于期望行为 |
 | Q-004 | `inklab`（serve）把未知 `--xxx` 当位置参数静默吞掉，`inklab-e2e`/`inklab-matrix` 会报错退出 | 统一会改变 CLI 行为/退出码 |
 | Q-005 | `window.__inklab` 直接就是内部 `state` 对象，内部字段（`mods`、`llmOverride` 等）随公开面泄漏 | 收窄会破坏可能存在的外部 CDP 脚本 |

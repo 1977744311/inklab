@@ -2,6 +2,7 @@
 
 import { assertInput, TOUCH_LONG_PRESS } from '/host/lib/driver.mjs';
 import { compositePreviewCanvas } from '/host/lib/lighting.mjs';
+import { seatCountFromSearch } from '/host/lib/multiplayer.mjs';
 import { $ } from '/host/inklab/dom.js';
 import { pump } from '/host/inklab/frame.js';
 import { evidenceLedger, primaryStage, state } from '/host/inklab/state.js';
@@ -24,7 +25,7 @@ export function sendInput(type, key, timestamp) {
   evidenceLedger.record('input.key', { type, key, timestamp: ts, targets: targets.map((st) => st.id) });
   for (const st of targets) {
     st.view.dispatchInput(type, key, ts);
-    pump(st.view, Number(new URLSearchParams(location.search).get('player-count')) > 1 ? 1 : undefined);
+    pump(st.view, seatCountFromSearch(location.search) > 1 ? 1 : undefined);
   }
   return ts;
 }
@@ -45,7 +46,7 @@ export function wake(keyword = 'inklab', timestamp) {
   evidenceLedger.record('input.voice-wakeup', { keyword, timestamp: ts, targets: targets.map((st) => st.id) });
   for (const st of targets) {
     st.view.dispatchVoiceWakeup(keyword, ts);
-    pump(st.view, Number(new URLSearchParams(location.search).get('player-count')) > 1 ? 1 : undefined);
+    pump(st.view, seatCountFromSearch(location.search) > 1 ? 1 : undefined);
   }
   return ts;
 }

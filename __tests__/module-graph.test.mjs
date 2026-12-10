@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 
 import { join } from 'node:path';
 
-import { parseModule, resolveSpecifier, findCycles, reachableFrom, areaOf, objectLiteralKeys } from './support/module-graph.mjs';
+import {
+  parseModule, resolveSpecifier, findCycles, reachableFrom, areaOf, objectLiteralKeys, searchParamNames,
+} from './support/module-graph.mjs';
 import { ROOT, isLocalState } from './support/sources.mjs';
 
 const parse = (source, file = 'lib/x.mjs') => parseModule(file, source);
@@ -153,6 +155,41 @@ test('对象字面量的键：含 getter、方法、简写与字符串键；没�
   assert.equal(objectLiteralKeys(source, variable('missing')), null);
   assert.throws(() => objectLiteralKeys(source, variable('b')), /展开或计算键/);
   assert.throws(() => objectLiteralKeys(source, variable('c')), /展开或计算键/);
+});
+
+test('URL 参数名：URLSearchParams 实例（new、.searchParams、绑定了它们的变量）上字面量实参的读写；别的 get/set 与非字面量实参不算', () => {
+  const source = `
+    const q = new URLSearchParams(location.search);
+    const { searchParams } = new URL(location.href);
+    searchParams.get('eta');
+    const { searchParams: renamed } = window.location;
+    renamed.has('theta');
+    let later;
+    later = new URLSearchParams();
+    later.set('iota', '1');
+    const alias = q;
+    alias.get(\`kappa\`);
+    let lazy;
+    lazy ??= new URLSearchParams();
+    lazy.get('xi');
+    const { searchParams: withDefault = new URLSearchParams() } = options;
+    withDefault.get('omicron');
+    const { [searchParams]: computed } = options;
+    computed.get('not-an-instance');
+    q.get(\`\${prefix}-lambda\`);
+    const other = new Map();
+    const a = q.get('alpha') || other.get('map-key');
+    const b = new URLSearchParams(x).has('beta');
+    const url = new URL(base);
+    url.searchParams.set('gamma', '1');
+    url.searchParams.delete('delta');
+    for (const name of names) q.has(name);
+    q.getAll('epsilon'); q.append('zeta', '1'); q.toString();
+    headers.get('content-type');
+    function f(params) { return params.get('not-bound'); }
+  `;
+  assert.deepEqual(searchParamNames(source), ['alpha', 'beta', 'delta', 'epsilon', 'eta', 'gamma', 'iota', 'kappa', 'omicron', 'theta', 'xi', 'zeta']);
+  assert.deepEqual(searchParamNames('const s = 1;'), []);
 });
 
 test('区域划分', () => {

@@ -6,6 +6,7 @@ import { llmAllowExternal } from '/host/lib/caps/llm.mjs';
 import { CAMERA_MODES, hostCapabilitiesForCameraMode } from '/host/lib/camera-mode.mjs';
 import { createComputerCameraTakePhoto } from '/host/lib/browser-camera.mjs';
 import { createDriver } from '/host/lib/driver.mjs';
+import { seatCountFromSearch } from '/host/lib/multiplayer.mjs';
 import { readProjectFile } from '/host/lib/project-file.mjs';
 import { manifestRuntimeRegistry, runtimeDisplayVersion, selectRuntimeIds } from '/host/lib/runtime-lock.mjs';
 import {
@@ -192,7 +193,7 @@ export async function bootStage({
   id, runtime, canvas, width, height, widget, scaleFactor, primary, files, info, mod, llm, cameraMode,
   bluetooth, bluetoothMode, mockAudioCaptureEnabled = false,
 }) {
-  const fleet = Number(new URLSearchParams(location.search).get('player-count') || 1);
+  const fleet = seatCountFromSearch(location.search);
   setRuntimeStatus(id, '初始化 InkView…');
   const eventCounts = new Map();
   canvas.style.width = `${width}px`;

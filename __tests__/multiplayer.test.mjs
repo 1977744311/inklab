@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPlayerRouter, playerCount, playerUrl } from '../lib/multiplayer.mjs';
+import { createPlayerRouter, playerCount, playerUrl, seatCountFromSearch } from '../lib/multiplayer.mjs';
 import { clearDirectory, scopedDirectory, scopedLocalStorage } from '../lib/player-storage.mjs';
 
 function storage() {
@@ -32,6 +32,14 @@ test('popout keeps the player identity and network settings, selects one runtime
   assert.equal(url.searchParams.get('runtimes'), 'a');
   assert.equal(url.searchParams.get('llm'), 'off');
   assert.equal(url.searchParams.has('embedded'), false);
+});
+test('seat count is what playerUrl wrote; absent or invalid means a single seat', () => {
+  for (let count = 1; count <= 6; count++) {
+    assert.equal(seatCountFromSearch(new URL(playerUrl('http://localhost/', 0, count)).search), count);
+  }
+  for (const search of ['', '?', '?player-count=', '?player-count=0', '?player-count=7', '?player-count=2.5', '?player-count=x', '?players=3']) {
+    assert.equal(seatCountFromSearch(search), 1, search);
+  }
 });
 test('localStorage identity and saved values are isolated, persistent and enumerable', () => {
   const raw = storage();

@@ -1,6 +1,6 @@
+import { forwardedParams } from '/host/lib/page-params.mjs';
+
 const nav = document.querySelector('.workbench-modes');
-const simulatorOptions = ['runtime', 'runtimes', 'players', 'preview', 'lighting',
-  'camera', 'bluetooth', 'netguard', 'llm', 'cassette', 'llm-model', 'probe'];
 const initial = new URLSearchParams(location.search);
 
 // A popped-out player still belongs to its multiplayer grid.
@@ -17,11 +17,7 @@ if (nav && window === window.top && !(window.opener && initial.has('player'))) {
   const home = document.querySelector('[data-workbench-home]');
 
   function syncLinks() {
-    const current = new URLSearchParams(location.search);
-    const options = new URLSearchParams();
-    for (const name of simulatorOptions) {
-      if (current.has(name)) options.set(name, current.get(name));
-    }
+    const options = forwardedParams(location.search);
     const query = options.size ? `?${options}` : '';
     const [simulator, device, combined] = links;
     simulator.href = `/${query}`;

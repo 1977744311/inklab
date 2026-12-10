@@ -58,6 +58,15 @@ function dynamicImportNames(ancestors) {
   return '*';
 }
 
+/** 先按 ES 模块解析，不行再按经典脚本（注入页面的 shim 之类）。 */
+function parseSource(source) {
+  try {
+    return { ast: parse(source, { ecmaVersion: 'latest', sourceType: 'module' }), sourceType: 'module' };
+  } catch {
+    return { ast: parse(source, { ecmaVersion: 'latest', sourceType: 'script' }), sourceType: 'script' };
+  }
+}
+
 /**
  * 解析一个模块。
  * imports: { spec, target, kind: 'static'|'dynamic'|'reexport', names: string[] | '*' }
@@ -67,14 +76,7 @@ function dynamicImportNames(ancestors) {
  * references(name): 本模块自己引用 name 的次数——不含声明、导出清单、属性名、以及它自己函数体内的递归。
  */
 export function parseModule(file, source) {
-  let ast;
-  let sourceType = 'module';
-  try {
-    ast = parse(source, { ecmaVersion: 'latest', sourceType });
-  } catch {
-    sourceType = 'script'; // 注入页面的经典脚本（如 lib/device-imu/shim.js）
-    ast = parse(source, { ecmaVersion: 'latest', sourceType });
-  }
+  const { ast, sourceType } = parseSource(source);
 
   const imports = [];
   const exports = [];
@@ -150,7 +152,7 @@ export function parseModule(file, source) {
  * 含 getter、方法与简写。字面量里有展开或计算键就抛错——静态读不出完整键集，得改成显式写法。
  */
 export function objectLiteralKeys(source, find) {
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
+  const { ast } = parseSource(source);
   let keys = null;
   walk(ast, (node) => {
     const literal = find(node);
@@ -164,6 +166,49 @@ export function objectLiteralKeys(source, find) {
     }
   });
   return keys;
+}
+
+const SEARCH_PARAM_METHODS = new Set(['get', 'getAll', 'has', 'set', 'append', 'delete']);
+
+/** 字符串字面量，或没有插值的模板字符串；其余返回 null。 */
+function literalText(node) {
+  if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
+  if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked;
+  return null;
+}
+
+/**
+ * 源码里读写的 URL 查询参数名（已排序去重）：URLSearchParams 实例上 get/getAll/has/set/append/delete 的字符串字面量实参。
+ * 「URLSearchParams 实例」= `new URLSearchParams(…)`、任何东西的 `.searchParams`，以及绑定到它们的变量：
+ * 声明、赋值（含 `??=`）、对 `searchParams` 的解构（含改名与默认值）、别名（`const p = q`，须写在 q 之后）；变量不分作用域，同名变量会互相串。
+ * 已知盲区（靠登记表与人工对账兜底）：实参不是字面量（`params.has(name)`）、函数形参上的读取、
+ * `location.search.includes('x=')` 这类字符串匹配、藏在字符串里的代码（CDP 的 eval 文本）。
+ */
+export function searchParamNames(source) {
+  const { ast } = parseSource(source);
+  const bound = new Set();
+  const isInstance = (node) => (node.type === 'Identifier' && bound.has(node.name))
+    || (node.type === 'NewExpression' && node.callee.name === 'URLSearchParams')
+    || (node.type === 'MemberExpression' && !node.computed && node.property.name === 'searchParams');
+  walk(ast, (node) => {
+    const [target, value] = node.type === 'VariableDeclarator' ? [node.id, node.init]
+      : node.type === 'AssignmentExpression' ? [node.left, node.right] : [];
+    if (target?.type === 'Identifier' && value && isInstance(value)) bound.add(target.name);
+    if (target?.type !== 'ObjectPattern') return;
+    for (const property of target.properties) {
+      if (property.type === 'Property' && !property.computed && nameOf(property.key) === 'searchParams') {
+        for (const name of bindingNames(property.value)) bound.add(name);
+      }
+    }
+  });
+  const names = new Set();
+  walk(ast, (node) => {
+    if (node.type !== 'CallExpression' || node.callee.type !== 'MemberExpression') return;
+    const { object, property } = node.callee;
+    const name = literalText(node.arguments[0]);
+    if (name !== null && SEARCH_PARAM_METHODS.has(property.name) && isInstance(object)) names.add(name);
+  });
+  return [...names].sort();
 }
 
 /** 扫描整个仓库的 JS 源码，返回 Map<相对路径, 模块信息>；node_modules / 本机状态目录 / 报告目录不进。 */

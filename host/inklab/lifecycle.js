@@ -3,6 +3,7 @@
 import { CAMERA_MODES } from '/host/lib/camera-mode.mjs';
 import { BLUETOOTH_MODES } from '/host/lib/bluetooth-mode.mjs';
 import { LANE_FILES, runtimeDisplayVersion } from '/host/lib/runtime-lock.mjs';
+import { seatCountFromSearch } from '/host/lib/multiplayer.mjs';
 import { installMockAudioCapture } from '/host/lib/mock-audio-capture.mjs';
 import { SCENARIOS } from '/scenarios/index.mjs';
 import { $, boot, esc, panes } from '/host/inklab/dom.js';
@@ -157,7 +158,7 @@ export async function start() {
           boot(`[${esc(id)}] 引擎 <span class="acc">ink_web ${esc(mod.getInkVersion())}</span>（锁定本地 wasm）`, 'ok');
           const stage = await bootStage({
             id, runtime, canvas: canvasForRuntime(id), width: state.entry.width, height: state.entry.height, widget: state.entry.path,
-            scaleFactor: Number(new URLSearchParams(location.search).get('player-count')) > 1 ? 1 : (window.devicePixelRatio || 2), primary: state.stages.length === 0,
+            scaleFactor: seatCountFromSearch(location.search) > 1 ? 1 : (window.devicePixelRatio || 2), primary: state.stages.length === 0,
             files, info, mod, llm: llm.opts, cameraMode: state.cameraMode,
             bluetooth: state.bluetooth, bluetoothMode: state.bluetoothMode,
             mockAudioCaptureEnabled: mockAudioCapture.installed,
