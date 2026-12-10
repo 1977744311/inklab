@@ -85,6 +85,15 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 
 已知卫生问题：内部字段随 `window.__inklab` 泄漏（→ Q-005）。
 
+浏览器存储里谁写什么（B19 核对；`host/entry.js` 在加载 `inklab.js` 之前用 `installPlayerStorage` 把模拟器页的 `localStorage`/`sessionStorage` 换成按「应用 + 座位」加前缀的隔离视图，原始存储的句柄留在 `state.playerStorage.hostLocalStorage`）：
+
+| 存储 | 键 | 写入方 → 读取方 |
+| --- | --- | --- |
+| 原始 `localStorage` | `inklab.theme`（`THEME_STORAGE_KEY`，`lib/ui-preferences.mjs`） | `prefs.js`（经 `hostLocalStorage`）、`device.js` → 首帧脚本 `theme-init.js`（只能写字面量，`ui-preferences.test.mjs` 对账）、两页 |
+| 原始 `localStorage` | `inklab.device.sections` | `device.js` → `device.js` |
+| 应用隔离视图（`<namespace>-<seat>:` 前缀） | `inklab.controls`、`inklab.hints`、`inklab.inspectorCollapsed` | `prefs.js` → `prefs.js`（偏好落在应用命名空间里，→ Q-009） |
+| 应用隔离的 `sessionStorage` | `inklab.allowExternal` | `inklab.js` → `state.js` |
+
 ## 8. 大模块（混多个关注点）
 
 | 文件 | 行数 | 关注点 |
@@ -111,7 +120,8 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `design-tokens.test.mjs` | `theme.css` 之外的样式表没有颜色字面量（`#hex`、`rgb()`/`hsl()` 等函数、颜色名；`players.css`/`workbench-modes.css` 按 Q-001 登记个数）；每个 `var(--x)` 都有人声明（样式表里，或脚本 `style.setProperty`）；两个扫描器各有自测 |
 | `fake-clock.test.mjs` | 测试共用假钟（`support/fake-clock.mjs`）的口径：同刻按登记先后、时间不倒退、负/脏延迟按 0、`tick` 同步 / `advance` 每只之后排空 await 链、`fireNext(lateBy)`、零间隔自我重排时报错而不是死循环；`__tests__` 里没有第二份手写计时器轮（按 `at/due: 时间变量 + 延迟` 的特征扫描，启发式） |
 | `host-markup.test.mjs` | 页面里手写的下拉候选项（预览模式、光照、相机、蓝牙、IMU 模式）与代码里的权威列表一一对应、顺序一致；两处传感器下拉列出全部传感器名、不多不少 |
-| `page-params.test.mjs`、`multiplayer.test.mjs` | 代码里读写的每个 URL 参数都登记在 `PAGE_PARAMS`、登记的每个都有人用；切换工作台模式带过去的名单与顺序；座位总数 `seatCountFromSearch` 与写入它的 `playerUrl` 往返一致 |
+| `page-params.test.mjs`、`multiplayer.test.mjs` | 代码里读写的每个 URL 参数都登记在 `PAGE_PARAMS`、登记的每个都有人用；切换工作台模式带过去的名单与顺序；座位总数 `seatCountFromSearch` 与写入它的 `playerUrl` 往返一致；`installPlayerStorage` 之后应用看到隔离视图、宿主仍握着原始存储的句柄 |
+| `ui-preferences.test.mjs` | 主题存储键 `THEME_STORAGE_KEY` 只在 `ui-preferences.mjs` 定义（`host`/`lib`/`scenarios` 里字面量只许再出现在首帧脚本 `theme-init.js`，且读的是同一个键）；模拟器页里只有主题键路由到原始存储、其余偏好仍走隔离视图（Q-009） |
 | `loopback.test.mjs`、`device-http.test.mjs`、`device-imu.test.mjs`、`serve-security.test.mjs` | 哪些 Host 算本机只有一个答案：`support/loopback-hosts.mjs` 的样本同时喂给 `isLoopbackHost`、真机 HTTP 面、IMU 实时通道 upgrade 与整个服务的入口校验 |
 | `hash.test.mjs` | `sha256Hex`/`md5Hex` 的算法与编码（公开标准向量）；锁目录名与浏览器存储命名空间的派生各由 `device-lock.test.mjs`、`serve-manifest.test.mjs` 独立钉住 |
 | `adb.test.mjs`、`device-wifi.test.mjs` | adb 传输：可执行文件解析（环境变量现读）、列设备/截屏/shell 的 argv、单设备选择、无线重连并入「能用的设备」 |

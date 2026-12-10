@@ -1,20 +1,23 @@
 // prefs.js — 界面偏好：主题 / 控制台分组 / 说明开关 / Inspector 折叠，及其 localStorage 持久化。
 
-import { nextUiTheme, normalizeControlGroup, normalizeUiTheme } from '/host/lib/ui-preferences.mjs';
+import { THEME_STORAGE_KEY, nextUiTheme, normalizeControlGroup, normalizeUiTheme } from '/host/lib/ui-preferences.mjs';
 import { $ } from '/host/inklab/dom.js';
 import { state } from '/host/inklab/state.js';
 
 export const UI_PREF_KEYS = Object.freeze({
-  theme: 'inklab.theme',
+  theme: THEME_STORAGE_KEY,
   controls: 'inklab.controls',
   hints: 'inklab.hints',
   inspector: 'inklab.inspectorCollapsed',
 });
+// 主题要在首帧脚本（theme-init.js）里读到，那时还不知道应用存储的命名空间，所以只能放在没被隔离的原始存储里；
+// 其余偏好仍写进被隔离的存储（跟着应用与座位走，是否迁出见 backlog Q-009）。
+const storageFor = (key) => (key === UI_PREF_KEYS.theme ? state.playerStorage.hostLocalStorage : localStorage);
 export const readUiPref = (key) => {
-  try { return localStorage.getItem(key); } catch { return null; }
+  try { return storageFor(key).getItem(key); } catch { return null; }
 };
 const writeUiPref = (key, value) => {
-  try { localStorage.setItem(key, String(value)); } catch { /* 禁用存储时本轮仍可用 */ }
+  try { storageFor(key).setItem(key, String(value)); } catch { /* 禁用存储时本轮仍可用 */ }
 };
 
 export function applyUiTheme(value, { persist = true } = {}) {

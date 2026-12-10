@@ -188,3 +188,14 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 - 没做的：给 `CONTRIBUTING.md` 里的单文件写法 `node --test __tests__/<file>.test.mjs` 加旗标——那是本机手动跑，挂住可以直接中断，加了反而要多记一个参数。
 - 变异验证：5 个（去掉旗标、取值 0、取值不是数字、数字后拖尾巴、旗标没带取值）全部被抓住。
 - 验证：`npm test` 722 通过（新增 1 个）、`npm run lint` 干净；只动了 `package.json` 与测试，不涉及运行时代码，没跑 e2e。
+
+### B19 · 主题存储键单一来源，并修好模拟器页主题刷新后丢失（T-019）
+
+- 发现：`'inklab.theme'` 在三处各写一份字面量——首帧脚本 `theme-init.js`、模拟器页 `prefs.js`、真机页 `device.js`。收成单一来源时发现它们**根本没存在同一个地方**：`host/entry.js` 在加载 `inklab.js` 之前用 `installPlayerStorage` 把模拟器页的 `window.localStorage` 换成按「应用 + 座位」加前缀的隔离视图（给被测应用用的），之后 `prefs.js` 写主题就进了隔离视图（`inklab-<hash>-player-1:inklab.theme`），而首帧脚本在换存储之前执行、读的是原始键——模拟器页上选的主题刷新后永远读不回来；真机页不装隔离，写的是原始键，所以只有「真机页 → 模拟器页」单向共享（`device.js` 里「主题与模拟器页共用」的注释只对了一半）。
+- 做法：`lib/ui-preferences.mjs` 导出 `THEME_STORAGE_KEY`，`prefs.js`、`device.js` 引用它；`installPlayerStorage` 在替换前先留下原始存储的句柄，作为 `hostLocalStorage` 交出；`prefs.js` 新增一个 `storageFor(key)`——主题键走 `state.playerStorage.hostLocalStorage`，其余偏好仍走隔离视图（原因写在注释里：首帧脚本读得到的地方只能是原始存储）。`theme-init.js` 是经典脚本、不能 import，字面量保留，由测试对账。
+- 刻意没动的：另三项偏好（控制台分组、说明开关、Inspector 折叠）今天能正常持久化，只是同样写在了应用的存储命名空间里（应用自己的 `localStorage` 会多出 `inklab.hints` 这类键，换工程/换座位偏好就回到默认）。该留在应用里还是迁成全局偏好是产品选择，且迁出会让旧值一次性回到默认 → Q-009。旧版本写在隔离视图里的主题值不迁移：它们从来读不回来，用户本来每次刷新都在重选，迁移只是为一份从没生效过的数据加兼容代码。
+- 守卫：`ui-preferences.test.mjs`——键值钉在 `'inklab.theme'`（用户已存偏好的兼容面）；`host`/`lib`/`scenarios` 里这个字面量只许出现在 `lib/ui-preferences.mjs` 与 `host/theme-init.js`，且首帧脚本读的是同一个键；`prefs.js` 里主题键必须路由到 `hostLocalStorage`、其余仍走 `localStorage`（源码级守卫，只管路由的形状，守不住「键对了但存储拿错」这类语义，那一半由下面的真浏览器对拍兜）。`multiplayer.test.mjs`——`installPlayerStorage` 之后应用看到隔离视图、宿主句柄仍是原始存储，宿主写的偏好应用看不见、应用写的键带前缀。
+- 行为证据（真浏览器，headless Chrome，改动前后两棵树各起服务）：模拟器页 `/` 点一下主题 → 刷新：改动前 `dark` → `light`（丢了），改动后保持 `dark`，再点再刷新同样保持；真机页 `/device` 的行为与之前逐步相同；跨页双向共享：模拟器页写、真机页读与真机页写、模拟器页读都一致（改动前只有后一个方向偶然成立）；非法存储值回到系统配色。全新档案里点主题与说明开关后列原始存储的键：改动前只有 `inklab-<hash>-player-1:inklab.theme`/`…:inklab.hints`，改动后多出原始键 `inklab.theme` 且隔离视图里不再有主题，`inklab.hints` 仍在隔离视图里（与 Q-009 的现状一致）。
+- 变异验证：11 个（键值改了、首帧脚本读另一个键、`prefs.js`/`device.js` 重新写字面量、主题写回隔离存储、所有偏好都走原始存储、控制台分组也顺手迁走、路由错了键、`installPlayerStorage` 不交句柄/交出隔离视图/交出假句柄）全部被抓住——其中「所有偏好都走原始存储」和「控制台分组也顺手迁走」一开始存活，是独立复审指出源码守卫只认「出现过 `hostLocalStorage`」，收紧成必须是「主题键 ? 原始存储 : 隔离视图」的形状后被抓。
+- 独立复审（只读、真浏览器复跑探针、在拷贝上做变异）：无阻塞项。缺陷与修复双向核实；全仓库没有路径依赖「主题在隔离视图里」（多玩家页、真机页并排 iframe、e2e 驱动都查过）；`state.playerStorage` 在模拟器页必有值（`entry.js` 装好隔离才 import `inklab.js`）。留作知悉：旧隔离值不迁移（上面已说明）、`storageFor` 没写可选链（正常路径不会走到 `undefined`）。
+- 验证：`npm test` 725 通过（新增 3 个）、`npm run lint` 干净、e2e smoke 通过（`host/` 有改动）。

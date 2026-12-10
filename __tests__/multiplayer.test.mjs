@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPlayerRouter, playerCount, playerUrl, seatCountFromSearch } from '../lib/multiplayer.mjs';
-import { clearDirectory, scopedDirectory, scopedLocalStorage } from '../lib/player-storage.mjs';
+import { clearDirectory, installPlayerStorage, scopedDirectory, scopedLocalStorage } from '../lib/player-storage.mjs';
 
 function storage() {
   const values = new Map();
@@ -55,6 +55,21 @@ test('localStorage identity and saved values are isolated, persistent and enumer
   a.clear();
   assert.equal(a.length, 0);
   assert.equal(b.getItem('ink.host.identity.device_seed.v1'), 'two');
+});
+test('after install the app sees the isolated view while the host keeps the raw storage for its own preferences', () => {
+  const raw = storage();
+  const window = {
+    localStorage: raw, sessionStorage: storage(),
+    navigator: { storage: { getDirectory: async () => ({}) } },
+  };
+  const installed = installPlayerStorage(window, 'app-p1');
+  assert.equal(installed.hostLocalStorage, raw);
+  assert.notEqual(window.localStorage, raw);
+  window.localStorage.setItem('score', '1');
+  assert.equal(raw.getItem('app-p1:score'), '1', 'the app writes under its own namespace');
+  installed.hostLocalStorage.setItem('inklab.theme', 'dark');
+  assert.equal(window.localStorage.getItem('inklab.theme'), null, 'the app does not see the host preference');
+  assert.equal(raw.getItem('inklab.theme'), 'dark', 'the first-paint script reads the raw key');
 });
 test('OPFS roots and recursive cache deletion affect only the selected player', async () => {
   function directory() {

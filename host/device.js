@@ -2,7 +2,7 @@ import { createMirrorView } from '/host/device-mirror.js';
 import { createHeadPad } from '/host/head-pad.js';
 import { headPoseReadings } from '/host/lib/head-pose.mjs';
 import { playerUrl } from '/host/lib/multiplayer.mjs';
-import { nextUiTheme, normalizeUiTheme } from '/host/lib/ui-preferences.mjs';
+import { THEME_STORAGE_KEY, nextUiTheme, normalizeUiTheme } from '/host/lib/ui-preferences.mjs';
 const $ = (id) => document.getElementById(id);
 const state = { target: 'real-glasses', ready: false, status: null, scenarios: [], lastScenario: null,
   token: '', busy: false, runId: null, screen: null };
@@ -468,7 +468,7 @@ if (new URLSearchParams(location.search).get('simulator') === '1') {
   $('simulator-offline').onclick = controlSimulator(lab => { lab.caps.net.offline(); return '模拟器网络已断开'; });
   $('simulator-online').onclick = controlSimulator(lab => { lab.caps.net.online(); return '模拟器网络已恢复'; });
 }
-// ── 界面偏好：主题与模拟器页共用 inklab.theme；侧栏各区的开合记在本机 ──
+// ── 界面偏好：主题与模拟器页共用 THEME_STORAGE_KEY（原始存储）；侧栏各区的开合记在本机 ──
 function applyTheme(theme, { persist = true } = {}) {
   const value = normalizeUiTheme(theme);
   document.documentElement.dataset.theme = value;
@@ -477,7 +477,7 @@ function applyTheme(theme, { persist = true } = {}) {
   button.innerHTML = `<i class="ico ${next === 'light' ? 'i-sun' : 'i-moon'}"></i>`;
   button.title = `切换到${next === 'light' ? '浅色' : '暗色'}界面`;
   button.setAttribute('aria-label', button.title);
-  if (persist) { try { localStorage.setItem('inklab.theme', value); } catch { /* 禁用存储时本轮仍可用 */ } }
+  if (persist) { try { localStorage.setItem(THEME_STORAGE_KEY, value); } catch { /* 禁用存储时本轮仍可用 */ } }
 }
 applyTheme(document.documentElement.dataset.theme, { persist: false });
 $('theme-toggle').onclick = () => applyTheme(nextUiTheme(document.documentElement.dataset.theme));
