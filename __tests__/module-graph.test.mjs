@@ -192,6 +192,24 @@ test('URL 参数名：URLSearchParams 实例（new、.searchParams、绑定了�
   assert.deepEqual(searchParamNames('const s = 1;'), []);
 });
 
+test('按 id 取元素：$、getElementById 与各种选择器取法的字面量；接收者不是裸 document 算 foreign；动态实参、属性选择器里的 #、别的方法不算', () => {
+  const m = parse([
+    "$('a'); $(`b`); $(dynamic); $(`c${x}`); $(); $(5); other.$('not-ours');",
+    "document.getElementById('d'); document.getElementById(variable); document['getElementById']('computed'); document[getElementById]('weird');",
+    "p.window.document.getElementById('e'); frame.contentDocument.getElementById('f');",
+    "document.querySelector('#g .k'); document.querySelectorAll('.k, #h, #i-j');",
+    "document.querySelector('[data-x=\"#attr\"] > #real'); el.querySelector('#k'); el?.closest('#l'); event.target.matches('#m');",
+    "document.querySelector('.only-class'); document.title; obj.get('#nope');",
+  ].join('\n'));
+  assert.deepEqual(m.elementIds, [
+    { id: 'a', foreign: false }, { id: 'b', foreign: false },
+    { id: 'd', foreign: false },
+    { id: 'e', foreign: true }, { id: 'f', foreign: true },
+    { id: 'g', foreign: false }, { id: 'h', foreign: false }, { id: 'i-j', foreign: false },
+    { id: 'real', foreign: false }, { id: 'k', foreign: true }, { id: 'l', foreign: true }, { id: 'm', foreign: true },
+  ]);
+});
+
 test('区域划分', () => {
   assert.equal(areaOf('lib/node/serve.mjs'), 'lib/node');
   assert.equal(areaOf('lib/caps/llm.mjs'), 'lib/caps');

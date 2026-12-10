@@ -180,6 +180,27 @@ export function orphanModules(modules, htmlEntries) {
   return [...modules.keys()].filter((file) => isProduct(file) && areaOf(file) !== 'root' && !reached.has(file));
 }
 
+/**
+ * 脚本按 id 取的元素必须真在页面里：从一张页面的入口走得到的每个模块，字面量写出来的 id 都得在这张页面的 HTML 里。
+ * 页面 { file, entries, ids }：`entries` 是它的 <script> 入口，`ids` 是 HTML 里的 `id="…"`。
+ * 改 HTML 里的 id、或改脚本里的 id，另一边不会报任何错——取不到元素时 `$('x')` 是 null，等到那个面板被用到才炸。
+ * 跨文档的取法（多玩家页伸进 iframe：`p.window.document.getElementById('x')`）认「任何一张页面有就行」。
+ * 不查：带 ${} 的动态 id、选择器里 `#id` 以外的部分（类名、属性）。脚本自己造出来的 id（`el.id = 'x'`、innerHTML 里的 `id="x"`）
+ * HTML 里没有，会被当成缺失报出来——现在没有这种写法；真有了，到时再给这条规则加一份登记。
+ */
+export function unresolvedElementIds(modules, pages) {
+  const anyPage = new Set(pages.flatMap((page) => [...page.ids]));
+  const found = new Set();
+  for (const page of pages) {
+    for (const file of reachableFrom(modules, page.entries)) {
+      for (const { id, foreign } of modules.get(file)?.elementIds ?? []) {
+        if (foreign ? !anyPage.has(id) : !page.ids.has(id)) found.add(foreign ? `${file} → #${id}` : `${file} → #${id}（${page.file}）`);
+      }
+    }
+  }
+  return [...found].sort();
+}
+
 /** 公开面表里登记了、但模块或导出已经不存在的项。 */
 export function missingPublicSurface(modules, surface = PUBLIC_SURFACE) {
   const found = [];

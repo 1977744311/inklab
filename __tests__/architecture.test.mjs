@@ -10,23 +10,26 @@ import { ROOT, isLocalState, listFiles } from './support/sources.mjs';
 import { scanRepo, findCycles, resolveSpecifier } from './support/module-graph.mjs';
 import {
   danglingImports, missingNamedImports, layerViolations, browserViolations, nonBuiltinImports, orphanModules, unusedExports,
-  missingPublicSurface,
+  missingPublicSurface, unresolvedElementIds,
 } from './support/architecture-rules.mjs';
 
 const repo = scanRepo();
 
-/** host/*.html 里 <script src> 指向的模块：浏览器页面的入口。 */
-async function htmlEntries() {
-  const entries = [];
+/** host/*.html：每张页面的 <script src> 入口（浏览器页面的入口）与 HTML 里写的 id。 */
+async function htmlPages() {
+  const pages = [];
   for (const path of await listFiles(join(ROOT, 'host'))) {
     if (!path.endsWith('.html')) continue;
     const file = relative(ROOT, path);
-    for (const m of (await readFile(path, 'utf8')).matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
-      const target = resolveSpecifier(file, m[1]);
-      if (target) entries.push(target);
-    }
+    const html = (await readFile(path, 'utf8')).replace(/<!--[\s\S]*?-->/g, '');
+    pages.push({
+      file,
+      entries: [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)]
+        .map((m) => resolveSpecifier(file, m[1])).filter(Boolean),
+      ids: new Set([...html.matchAll(/(?<![\w:-])id\s*=\s*["']([^"']+)["']/g)].map((m) => m[1])),
+    });
   }
-  return entries;
+  return pages;
 }
 
 // ── 仓库卫生 ─────────────────────────────────────────────────────────────
@@ -73,7 +76,12 @@ test('Node 侧只 import node: 内置与仓库内文件：包没有运行时依�
 });
 
 test('每个产品模块都能从某个入口走到：没人 import 的模块是死文件，或只靠副作用生效而静默失效', async () => {
-  assert.deepEqual(orphanModules(await repo, await htmlEntries()), [], '入口：bin/、scripts/、host/*.html 的 <script>，以及 EXTRA_ENTRIES');
+  const entries = (await htmlPages()).flatMap((page) => page.entries);
+  assert.deepEqual(orphanModules(await repo, entries), [], '入口：bin/、scripts/、host/*.html 的 <script>，以及 EXTRA_ENTRIES');
+});
+
+test('脚本按 id 取的元素都在页面 HTML 里：改了一边忘了另一边，要等那个面板被用到才炸', async () => {
+  assert.deepEqual(unresolvedElementIds(await repo, await htmlPages()), [], '页面里没有这个 id：改名后两边没对上？');
 });
 
 // ── 公开面 ───────────────────────────────────────────────────────────────

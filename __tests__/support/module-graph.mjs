@@ -67,12 +67,36 @@ function parseSource(source) {
   }
 }
 
+/** 脚本按 id 找元素时的几种写法：`$('x')`、`<文档>.getElementById('x')`、`<文档或元素>.querySelector*('…#x…')`、`.closest`、`.matches`。 */
+const SELECTOR_METHODS = new Set(['querySelector', 'querySelectorAll', 'closest', 'matches']);
+
+/**
+ * 一次调用里字面量写出来的元素 id；foreign = 接收者不是裸 `document`（比如多玩家页伸进 iframe 的
+ * `p.window.document`），取的不一定是本页的元素。实参不是字面量（含带 ${} 的模板）的不算。
+ */
+function elementIdsOf(call) {
+  const [arg] = call.arguments;
+  const text = arg?.type === 'Literal' && typeof arg.value === 'string' ? arg.value
+    : arg?.type === 'TemplateLiteral' && arg.expressions.length === 0 ? arg.quasis[0].value.cooked : null;
+  const callee = call.callee;
+  if (text === null) return [];
+  if (callee.type === 'Identifier' && callee.name === '$') return [{ id: text, foreign: false }];
+  if (callee.type !== 'MemberExpression' || callee.computed) return [];
+  const foreign = !(callee.object.type === 'Identifier' && callee.object.name === 'document');
+  const method = callee.property.name;
+  if (method === 'getElementById') return [{ id: text, foreign }];
+  if (!SELECTOR_METHODS.has(method)) return [];
+  // 属性选择器 `[data-x="#y"]` 里的 # 不是 id 选择器。
+  return [...text.replace(/\[[^\]]*\]/g, '').matchAll(/#([A-Za-z_][\w-]*)/g)].map((m) => ({ id: m[1], foreign }));
+}
+
 /**
  * 解析一个模块。
  * imports: { spec, target, kind: 'static'|'dynamic'|'reexport', names: string[] | '*' }
  *   names 是被引用的导出名（'default' = 默认导出）；'*' = 整个命名空间（含无法确定具体名字的动态导入）。
  *   target 是仓库内相对路径，外部模块为 null。
  * exports: 对外暴露的名字（含 'default'）。reexportAll: `export * from` 的目标路径。
+ * elementIds: 脚本按 id 取元素的字面量 { id, foreign }（取法见 elementIdsOf）。
  * references(name): 本模块自己引用 name 的次数——不含声明、导出清单、属性名、以及它自己函数体内的递归。
  */
 export function parseModule(file, source) {
@@ -81,6 +105,7 @@ export function parseModule(file, source) {
   const imports = [];
   const exports = [];
   const reexportAll = [];
+  const elementIds = [];
   const add = (spec, kind, names) => imports.push({ spec, target: resolveSpecifier(file, spec), kind, names });
 
   for (const node of ast.body) {
@@ -129,6 +154,7 @@ export function parseModule(file, source) {
     if (node.type === 'ImportExpression' && node.source.type === 'Literal' && typeof node.source.value === 'string') {
       add(node.source.value, 'dynamic', dynamicImportNames(ancestors));
     }
+    if (node.type === 'CallExpression') elementIds.push(...elementIdsOf(node));
     if (node.type === 'Identifier' && isReference(node, parent) && !selfScope.get(node.name)) {
       refs.set(node.name, (refs.get(node.name) ?? 0) + 1);
     }
@@ -143,6 +169,7 @@ export function parseModule(file, source) {
     imports,
     exports: [...new Set(exports)],
     reexportAll,
+    elementIds,
     references: (name) => refs.get(name) ?? 0,
   };
 }

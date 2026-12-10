@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { parseModule } from './support/module-graph.mjs';
 import {
   danglingImports, missingNamedImports, layerViolations, browserViolations, nonBuiltinImports, orphanModules, unusedExports,
-  missingPublicSurface,
+  missingPublicSurface, unresolvedElementIds,
 } from './support/architecture-rules.mjs';
 
 /** { 路径: 源码 } → 模块图。 */
@@ -167,6 +167,31 @@ test('没人用的导出：命名空间式 import() 视为用了全部；re-expo
     'lib/e.mjs': "import { p } from './d.mjs'; console.log(p);",
   });
   assert.deepEqual(unusedExports(modules, {}), []);
+});
+
+test('按 id 取元素：本页取法要在这张页面里有；跨文档取法任何一张页面有就行；只查从页面入口走得到的模块', () => {
+  const modules = graph({
+    'host/a.js': [
+      "import './shared.js';",
+      "$('present'); $('gone'); document.getElementById('gone-too'); document.querySelector('#gone-sel .k');",
+      "frame.contentDocument.getElementById('only-on-b'); p.window.document.getElementById('nowhere'); $(dynamic);",
+    ].join('\n'),
+    'host/b.js': "$('only-on-b'); $('present');",
+    'host/shared.js': "$('both');",
+    'host/unreached.js': "$('anything');",
+  });
+  const pages = [
+    { file: 'host/one.html', entries: ['host/a.js'], ids: new Set(['present', 'both']) },
+    { file: 'host/two.html', entries: ['host/b.js', 'host/shared.js'], ids: new Set(['only-on-b']) },
+  ];
+  assert.deepEqual(unresolvedElementIds(modules, pages), [
+    'host/a.js → #gone-sel（host/one.html）',
+    'host/a.js → #gone-too（host/one.html）',
+    'host/a.js → #gone（host/one.html）',
+    'host/a.js → #nowhere',
+    'host/b.js → #present（host/two.html）',
+    'host/shared.js → #both（host/two.html）',
+  ]);
 });
 
 test('公开面表里的名字必须真实存在', () => {
