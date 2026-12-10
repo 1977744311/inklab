@@ -2,7 +2,7 @@
 
 import { CAMERA_MODES } from '/host/lib/camera-mode.mjs';
 import { BLUETOOTH_MODES } from '/host/lib/bluetooth-mode.mjs';
-import { runtimeDisplayVersion } from '/host/lib/runtime-lock.mjs';
+import { LANE_FILES, runtimeDisplayVersion } from '/host/lib/runtime-lock.mjs';
 import { installMockAudioCapture } from '/host/lib/mock-audio-capture.mjs';
 import { SCENARIOS } from '/scenarios/index.mjs';
 import { $, boot, esc, panes } from '/host/inklab/dom.js';
@@ -150,10 +150,10 @@ export async function start() {
           setRuntimeStatus(id, '载入 WASM…');
           let mod = state.mods.get(id);
           if (!mod) {
-            mod = await import(`/runtimes/${encodeURIComponent(id)}/ink-glue.js`);
+            mod = await import(`/runtimes/${encodeURIComponent(id)}/${LANE_FILES.glue}`);
             state.mods.set(id, mod);
           }
-          await mod.initInk({ wasmUrl: new URL(`/runtimes/${encodeURIComponent(id)}/engine.wasm`, location.origin) });
+          await mod.initInk({ wasmUrl: new URL(`/runtimes/${encodeURIComponent(id)}/${LANE_FILES.wasm}`, location.origin) });
           boot(`[${esc(id)}] 引擎 <span class="acc">ink_web ${esc(mod.getInkVersion())}</span>（锁定本地 wasm）`, 'ok');
           const stage = await bootStage({
             id, runtime, canvas: canvasForRuntime(id), width: state.entry.width, height: state.entry.height, widget: state.entry.path,

@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 
 const FIXTURE_AIX = new URL('../fixtures/minimal.aix', import.meta.url).pathname;
 
-let serve; // serve.mjs 的导出：引擎缓存目录在 import 时就定了，所以要先设环境变量再动态 import
+let serve; // serve.mjs 的导出：从复制出来的 tool 目录动态 import，ROOT 随之是那份副本
 let scratch;
 let upstream;
 let lab;

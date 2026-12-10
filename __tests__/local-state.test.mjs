@@ -1,15 +1,14 @@
-// 本机状态——引擎缓存目录与 runtimes.lock.json 清单：放在哪、怎么读、git 怎么躲开它。
-// 每个人取到的引擎、选用的引擎都不一样，所以这两样都不入库；
-// 一旦 .gitignore 漏了一行，一次 git add -A 就会把 Rokid 的二进制和个人清单提交进仓库。
+// 本机状态——引擎缓存目录、runtimes.lock.json 清单、llm.local.json、matrix 输出：放在哪、git 怎么躲开它们。
+// 每个人取到的引擎、选用的引擎、填的密钥都不一样，所以这些都不入库；
+// 一旦 .gitignore 漏了一行，一次 git add -A 就会把 Rokid 的二进制、个人清单和密钥配置提交进仓库。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { engineCacheDirectory } from '../lib/node/cache-path.mjs';
-import { readRuntimeLock } from '../lib/node/runtime-lock-file.mjs';
+import { LLM_LOCAL_CONFIG_PATH, RUNS_DIR, RUNTIMES_LOCK_PATH, engineCacheDirectory } from '../lib/node/paths.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
@@ -28,21 +27,16 @@ test('.gitignore 同时挡住清单、引擎缓存与跑测产物', async () => 
   assert.ok(lines.includes('.runs/'), '漏了 .runs/：matrix 输出会被提交（也是 isLocalState 跳过的目录）');
 });
 
-test('readRuntimeLock：文件不存在按空清单返回；合法 JSON 原样返回；坏 JSON 指名文件和原因', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'inklab-lock-file-'));
-  try {
-    const path = join(dir, 'runtimes.lock.json');
-    assert.deepEqual(await readRuntimeLock(path), []);
-
-    await writeFile(path, '[{"id":"a"}]');
-    assert.deepEqual(await readRuntimeLock(path), [{ id: 'a' }]);
-
-    await writeFile(path, '[{"id":"a"},]');
-    await assert.rejects(readRuntimeLock(path), (error) => error.message.includes(path) && /不是合法的 JSON/.test(error.message));
-
-    // 不是“文件不存在”的读取错误（这里：路径是个目录）不能被当成“没有清单”吞掉
-    await assert.rejects(readRuntimeLock(dir), /EISDIR/);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+test('paths.mjs 里定义的每一处本机状态，git 都认为是被忽略的', (t) => {
+  const places = {
+    RUNTIMES_LOCK_PATH,
+    LLM_LOCAL_CONFIG_PATH,
+    'RUNS_DIR 下的报告': join(RUNS_DIR, 'matrix-x', 'report.json'),
+    '引擎缓存里的 lane': join(engineCacheDirectory({}), 'runtimes', 'a', 'engine.wasm'),
+  };
+  const ignored = (path) => spawnSync('git', ['check-ignore', '-q', path], { cwd: ROOT }).status;
+  if (![0, 1].includes(ignored(RUNTIMES_LOCK_PATH))) { t.skip('不在 git 检出里（或没有 git），核对不了 .gitignore'); return; }
+  for (const [name, path] of Object.entries(places)) {
+    assert.equal(ignored(path), 0, `${name}（${path}）没被 .gitignore 挡住：git add -A 会把它提交进仓库`);
   }
 });

@@ -2,7 +2,7 @@
 //
 // runtimes.lock.json 是每个人的本机清单，测试不能依赖它。
 // 所以把 lib/ 复制到临时目录，每个用例写一份自己的清单（清单在每次起服务时才读；
-// 只有引擎缓存目录是 import 时就定下的，所以缓存目录固定、只放 other 这一条 lane）。
+// 引擎缓存目录起服务时从 INKLAB_ENGINE_DIR 读，这里固定成只放 other 这一条 lane 的目录）。
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
@@ -29,7 +29,7 @@ before(async () => {
   await mkdir(join(engineDir, 'runtimes/other'), { recursive: true });
   await writeFile(join(engineDir, 'runtimes/other/ink-glue.js'), '// stub');
   await writeFile(join(engineDir, 'runtimes/other/engine.wasm'), 'stub');
-  process.env.INKLAB_ENGINE_DIR = engineDir; // 必须在 import serve.mjs 之前
+  process.env.INKLAB_ENGINE_DIR = engineDir;
 
   appDir = join(scratch, 'app');
   await mkdir(appDir);

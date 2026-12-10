@@ -41,7 +41,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | 工程来源 | `lib/bundle.mjs`、`lib/aix.mjs`、`lib/node/project-source.mjs` | 哪些文件进引擎包：`bundle.mjs` |
 | 工作台服务 | `lib/node/serve.mjs`、`lib/node/app-config.mjs`、`lib/multiplayer.mjs` | 路由与入口校验在 `serve.mjs`；`inklab.config.json` 校验在 `app-config.mjs` |
 | e2e 跑测 | `lib/node/e2e.mjs`、`e2e-browser.mjs`、`matrix.mjs`、`cli-meta.mjs` | 报告 `last-run.json` 形状在 `e2e.mjs`（matrix 读它）；用法文本在 `cli-meta.mjs` |
-| 引擎管理 | `lib/runtime-lock.mjs`、`lib/node/{runtime-lock-file,cache-path,engine-discovery,engine-update,engine-version,fetch-engine,npm-engine,download}.mjs` | lane 归一化/通道别名/版本比较在 `runtime-lock.mjs`；清单只由 `fetch-engine.mjs` 写 |
+| 引擎管理 | `lib/runtime-lock.mjs`、`lib/node/{paths,engine-store,engine-discovery,engine-update,engine-version,fetch-engine,npm-engine,download}.mjs` | lane 归一化/通道别名/版本比较与 lane 文件名（`LANE_FILES`）在 `runtime-lock.mjs`；本机状态的位置在 `paths.mjs`；清单读写与 lane 的盘上布局在 `engine-store.mjs`；清单只由 `fetch-engine.mjs` 写 |
 | 真机（ADB） | `lib/node/device-*.mjs`、`ws-lite.mjs`、`imu-build.mjs`、`scenario-hooks.mjs`、`lib/device-imu/shim.js`；宿主 `host/device*.js`、`host/head-pad.js` | 会话编排在 `device-service.mjs`；手势按键表在 `device-input.mjs`；锁在 `device-lock.mjs` |
 | 浏览器工作台 | `host/inklab/*.js`（模拟器页）、`host/players.js`、`host/device.js` | 全局状态唯一出处 `host/inklab/state.js`；自动化面 `window.__inklab` 装配在 `host/inklab.js` |
 
@@ -51,9 +51,9 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | --- | --- | --- |
 | `<app>/inklab.config.json` | `lib/node/app-config.mjs`（经 `/api/manifest` 下发给宿主） | `allowExternal`、`runtime`、`sensorProfile`、`device{}` |
 | `<app>/inklab.device.json` | `lib/node/device-service.mjs` | 真机控制脚本契约（兼容面） |
-| `llm.local.json`（仓库根，git 忽略） | `lib/node/serve.mjs`（仅此一处） | 环境变量优先 |
-| `runtimes.lock.json`（仓库根，git 忽略） | 读：`runtime-lock-file.mjs`；写：仅 `fetch-engine.mjs` | 路径各处自拼 → T-014 |
-| `.engine/`（`INKLAB_ENGINE_DIR` 可改） | `cache-path.mjs` | 产物文件名 `ink-glue.js`/`engine.wasm` 散落 → T-014 |
+| `llm.local.json`（仓库根，git 忽略） | `paths.mjs` 的 `LLM_LOCAL_CONFIG_PATH`；读取只在 `serve.mjs` | 环境变量优先 |
+| `runtimes.lock.json`（仓库根，git 忽略） | 路径 `paths.mjs` 的 `RUNTIMES_LOCK_PATH`；读写 `engine-store.mjs`（写只有 `fetch-engine.mjs`） | |
+| `.engine/`（`INKLAB_ENGINE_DIR` 可改） | `paths.mjs` 的 `engineCacheDirectory()`；lane 目录与文件名 `engine-store.mjs`、`LANE_FILES` | 宿主按 `/runtimes/<id>/<LANE_FILES 的名字>` 取 |
 | `INKLAB_RUNTIME`、`INKLAB_APP_ID`、`INKLAB_LLM_{ENDPOINT,MODEL,API_KEY,API_KEY_FILE}` | `serve.mjs` | |
 | `INKLAB_CHROME` | `e2e-browser.mjs` | |
 | `INKLAB_NO_UPDATE`、`INKLAB_UPDATE`、`INKLAB_NPM_REGISTRY` | `engine-update.mjs`、`npm-engine.mjs`、`matrix.mjs` | |
@@ -97,7 +97,9 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | --- | --- |
 | `architecture.test.mjs` | 文本源码无 NUL；每个 import 可解析；全仓库无环；依赖方向（`LAYERS`）；浏览器侧不碰 Node 内置/包名/`Buffer`/`process`；每个产品模块可从入口到达 |
 | `architecture-rules.test.mjs`、`module-graph.test.mjs` | 上面规则与 AST 扫描器本身的自测（合成小图） |
-| `local-state.test.mjs`、`package.test.mjs` | 本机状态不入库、不进 npm 包 |
+| `local-state.test.mjs`、`package.test.mjs` | 本机状态不入库、不进 npm 包；`paths.mjs` 里定义的每一处本机状态都被 `.gitignore` 挡住 |
+| `engine-store.test.mjs` | 清单读写、lane 目录不得越出缓存根、lane 文件缺失/哈希不符的报告 |
+| ESLint `no-restricted-syntax`（`eslint.config.mjs`） | `runtimes.lock.json`、`llm.local.json`、lane 文件名的字面量只许出现在定义它们的模块（新增这类约束加在同一条规则里） |
 
 仍由 ESLint 兜底的另一半：浏览器侧文件不给 Node 全局（`no-undef` 抓 `process`/`Buffer`，见 `eslint.config.mjs`）。
 

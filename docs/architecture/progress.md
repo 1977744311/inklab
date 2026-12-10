@@ -49,3 +49,10 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 - 删除（仓库内外都查不到使用方）：shots `toJSON`、stamp `explainStampDiff`、device-agent `teardownSince`（与 `returnBegunSince` 谓词相同）、lighting `compositeLightingCanvas`（旧别名）、scenarios `scenarioById`（与宿主 `findScenario` 重复）、e2e 对 `extractDevtoolsWsUrl` 的转出口、fetch-engine 的 `ENGINE_ROOT`/`LOCK_PATH`、`serve.walk`、shim 的 `inklabImu`、`contract.mjs` 四个无人读的常量（把其中的知识留作注释）、`parseArgs().appDir`、manifest/返回值里重复的 `appDir`/`input`、宿主 `info.appDir` 回退与 `state.inputScope` 分支；`nullDeviceLogs` 挪到 `__tests__/support/`。被删函数的用例改为直接断言真实行为，没有丢覆盖。
 - 顺带修了 B01/B02 留下的缺陷：NUL 字节测试按工作区扫描，却漏了 `e2e/report/`，跑过 e2e 的机器上会读到 `smoke.mp4` 而失败（干净 clone 上却是绿的）；模块图扫描器另有一份不一样的跳过表。现在「本机状态」只有一份定义 `isLocalState`（`__tests__/support/sources.mjs`），两处共用，并由 `local-state.test.mjs` 与 `.gitignore` 对账。
 - 验证：`npm test` 601 通过、`npm run lint` 干净、`npm run e2e -- fixtures/cap-probe-app --scenario smoke` 通过；新规则做了变异验证（加一个无人用的导出、把公开面里的 `createDriver` 改名，两条规则都按预期变红）。
+
+### B04 · 本机状态位置与 lane 盘上布局的唯一出处（ADR-0003）
+
+- 新增 `lib/node/paths.mjs`（`ROOT`、`RUNTIMES_LOCK_PATH`、`LLM_LOCAL_CONFIG_PATH`、`RUNS_DIR`、`engineCacheDirectory`）与 `lib/node/engine-store.mjs`（清单读写、`laneRoot`、`laneIsCached`、`verifyLane`、`writeLaneFiles`）；lane 文件名收进 `runtime-lock.mjs` 的 `LANE_FILES`，宿主 `lifecycle.js` 取引擎的 URL 也用它。
+- 迁移并删除旧实现：serve、fetch-engine、npm-engine、matrix、device-e2e、engine-update 全部改走新模块；`cache-path.mjs`、`runtime-lock-file.mjs` 并入后删除；fetch-engine 里的 `verifyCachedRuntime`、`writeLock`、两份内联的 glue/wasm 写盘与 serve 里的 cacheDir 越界检查各只剩一份。`lib/node` 里 `ROOT` 的推算由 5 处降为 1 处（`scripts/install-cli.mjs` 属于不依赖仓库内模块的独立层，保留自己的）。
+- 防回归：`engine-store.test.mjs`（`laneRoot` 越界检查此前无测试）；`local-state.test.mjs` 让 git 核对 `paths.mjs` 的每处本机状态都被忽略；ESLint 禁止别处写 `runtimes.lock.json` / `llm.local.json` / lane 文件名字面量（含模板字符串里的 URL 尾巴）。三条都做过变异验证。
+- 验证：`npm test` 607 通过、`npm run lint` 干净、`npm run e2e -- fixtures/cap-probe-app --scenario smoke` 通过、`inklab-engine --list/--check` 正常。

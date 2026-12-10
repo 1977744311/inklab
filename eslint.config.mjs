@@ -27,4 +27,20 @@ export default [
     files: ['bin/**/*.mjs', 'lib/node/**/*.mjs', 'scripts/**/*.mjs', '__tests__/**/*.mjs', 'eslint.config.mjs'],
     languageOptions: { globals: { ...globals.node } },
   },
+  {
+    // 单一出处：本机状态放在哪、一条 lane 在盘上叫什么，只在定义它们的模块里写字面量，别处 import
+    // （见 docs/architecture/map.md §5）。新增这类约束都加在这一个 no-restricted-syntax 里：同名规则后者整体覆盖前者。
+    files: ['lib/**/*.mjs', 'host/**/*.js', 'bin/**/*.mjs', 'scenarios/**/*.mjs'],
+    ignores: ['lib/node/paths.mjs', 'lib/runtime-lock.mjs'],
+    rules: {
+      'no-restricted-syntax': ['error',
+        { selector: "Literal[value='runtimes.lock.json']", message: '清单路径用 lib/node/paths.mjs 的 RUNTIMES_LOCK_PATH。' },
+        { selector: "Literal[value='llm.local.json']", message: 'LLM 本地配置档路径用 lib/node/paths.mjs 的 LLM_LOCAL_CONFIG_PATH。' },
+        {
+          selector: "Literal[value='ink-glue.js'], Literal[value='engine.wasm'], TemplateElement[value.cooked=/(^|\\/)(ink-glue\\.js|engine\\.wasm)$/]",
+          message: 'lane 的文件名用 lib/runtime-lock.mjs 的 LANE_FILES。',
+        },
+      ],
+    },
+  },
 ];
