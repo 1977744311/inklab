@@ -78,3 +78,11 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 - `serve.mjs` 667 → 325 行：参数解析、Host/跨站入口校验、manifest 装配、运行时注册表（serve 独用，留原处）、`createInkLabServer`、`main`。顶层纯函数的单测随模块搬到 `serve-watch.test.mjs`（攒批、忽略表）与 `serve-llm.test.mjs`（环境口、合并、补缺、Origin）；不留任何 re-export 垫片。
 - 行为不变的证据：B06 基线测试在拆分前后同样全绿；28 个变异（忽略表断线、Origin 白名单、requestDefaults、lib/node 不下发、/engine 旧入口、safeJoin、关服务不收尾客户端/watcher……）全部被测试抓住，其中三处「关服务漏收尾」原先只会让测试挂住，现在由 `serve-watch` 的关服务用例按断言失败（关闭后不得再有热重载动静）；e2e smoke 与 CLI `inklab` 手动起服务（`/`、`/api/manifest`、`/api/watch`、`/host/lib/node/*` 404）均正常。
 - 文档同步：AGENTS.md / 本文件的验证口径里 `serve.mjs` 改写成 `serve*.mjs`。
+
+### B08 · adb 传输只有一套（T-012、T-024）
+
+- 新增 `lib/node/adb.mjs`：`adbBinary()`（`ADB` 环境变量的唯一读取点，每次调用现读）、`exec`（真机层默认的外部命令执行器）、`adbShell`、`adbScreencap`、`parseAdbDevices`/`listAdbDevices`、`soleDeviceSerial`、`isNetworkSerial`。`device-wifi.mjs` 新增 `readyDevices`（列设备 → 只留 `state=device` → 按记下的地址重连一次 → 并入），供 `device-service.enable()` 与 `inklab-device` 的 `onlySerial` 共用。
+- 迁移并删除旧实现：`process.env.ADB || 'adb'` 12 处 → 0 处；`adbShell`（原在 `device-info.mjs`）、`parseAdbDevices`/`soleDeviceSerial`（原在 `device-service.mjs`）、`isNetworkSerial`（原在 `device-logs.mjs`）各只剩一份，导入方全部改指 `adb.mjs`，没有 re-export 垫片；5 个模块各自的 `promisify(execFile)` 收成一个；`device-service.command()` 里两段相同的 screencap 与 `enable()`/`onlySerial` 里两段相同的「列设备 → 重连 → 并入」各收成一处。顺手删掉 `onlySerial` 从来没人传的 `execute` 形参。`FFMPEG`、`AIUI` 各只有一处读取，没有重复，不动。
+- 防回归：ESLint 在 `lib/ host/ bin/ scenarios/` 里禁止 `'adb'`/`'ADB'` 字面量（含无插值的模板字符串，所以 `process.env['ADB']`、`Reflect.get(process.env, 'ADB')` 也进网）、`.ADB` 属性读取与 `{ ADB }` 解构，`adb.mjs` 自己除外（用纯运行时拼出来的键名仍可绕过：这是一张网，不是证明）；新增 `adb.test.mjs`（环境变量优先/空串回退/现读、列设备/shell/screencap 的 argv 与原始字节、单设备选择）与 `device-wifi.test.mjs` 的 `readyDevices`、启用时重连两条（此前 `enable()` 里的无线重连没有任何用例）。
+- 行为不变的证据：对原仓库与新工作树各跑 8 种设备状态（无设备/一台/两台/未授权/USB+Wi-Fi 同一台/USB+Wi-Fi 不同台/记着地址能重连/记着地址连不上）下的 `inklab-device info`（假 `adb` 脚本），退出码、stdout、stderr 与 adb 调用序列逐字相同；21 个变异（环境变量不读/导入时定死、argv 丢 `-s`/`-p`/`-l`、不滤 `*` 行、单设备误选、`readyDevices` 不滤状态/不并入/重连误判、`enable()` 绕过重连……）全部被测试抓住（其中「wifi 里写死 `adb`」与「`enable()` 不重连」原先会存活，补了用例）。
+- 验证：`npm test`、`npm run lint` 全绿（本批不涉及 `host/`、`serve*`、`e2e*`，不需要 e2e smoke）。

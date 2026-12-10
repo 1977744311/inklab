@@ -4,10 +4,11 @@ import { EventEmitter } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createDeviceLogs, isNetworkSerial } from '../lib/node/device-logs.mjs';
-import { createDeviceService, soleDeviceSerial } from '../lib/node/device-service.mjs';
+import { adbBinary } from '../lib/node/adb.mjs';
+import { createDeviceLogs } from '../lib/node/device-logs.mjs';
+import { createDeviceService } from '../lib/node/device-service.mjs';
 import { nullDeviceLogs } from './support/device-logs.mjs';
-import { disableWifiAdb, enableWifiAdb, parseWifiStatus, recallWifiTarget, reconnectRemembered } from '../lib/node/device-wifi.mjs';
+import { disableWifiAdb, enableWifiAdb, parseWifiStatus, readyDevices, recallWifiTarget, reconnectRemembered, rememberWifiTarget } from '../lib/node/device-wifi.mjs';
 import { parseSubcommand } from '../lib/node/device-e2e.mjs';
 import { normalizeTrace, traceSummary } from '../lib/imu-trace.mjs';
 
@@ -69,17 +70,6 @@ test('日志流：USB 序列号断开也重连，但不 adb connect；换设备�
   logs.start('SN2');
   await timers.shift()();
   assert.deepEqual(logcats().map((c) => c.args[1]), ['SN1', 'SN1', 'SN2']);
-});
-
-test('同一台眼镜同时连着 USB 和 Wi-Fi：用 Wi-Fi；两台不同的设备就要 --serial', async () => {
-  assert.equal(isNetworkSerial(WIFI), true);
-  assert.equal(isNetworkSerial('1901092534007858'), false);
-  const execute = (id) => async (bin, args) => ({ stdout: args.includes('getprop ro.serialno') ? `${id}\n` : '' });
-  const both = [{ serial: '1901092534007858', state: 'device' }, { serial: WIFI, state: 'device' }];
-  assert.equal(await soleDeviceSerial(both, { execute: execute('1901092534007858') }), WIFI);
-  assert.equal(await soleDeviceSerial(both, { execute: execute('OTHER') }), null);
-  assert.equal(await soleDeviceSerial([both[0]]), '1901092534007858');
-  assert.equal(await soleDeviceSerial([both[0], { serial: 'SN2', state: 'device' }]), null);
 });
 
 function fakeAdb({ status, port = '' }) {
@@ -170,6 +160,42 @@ test('adb 服务重启后忘了无线连接：按记下的地址重连一次；�
     { serial: null, target: WIFI });
 });
 
+test('readyDevices：只算 state=device 的；adb 忘了无线连接时按记下的地址连回来并入', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'inklab-ready-'));
+  const before = process.env.ADB;
+  process.env.ADB = '/test/platform-tools/adb';
+  t.after(async () => {
+    if (before === undefined) delete process.env.ADB; else process.env.ADB = before;
+    await rm(dir, { recursive: true, force: true });
+  });
+  const memory = join(dir, 'wifi-adb.json');
+  const make = (listing, connect = `connected to ${WIFI}\n`) => {
+    const calls = [];
+    const execute = async (bin, args) => {
+      assert.equal(bin, adbBinary(), '都走同一个 adb 可执行文件');
+      calls.push(args);
+      return { stdout: args[0] === 'devices' ? `List of devices attached\n${listing}` : connect };
+    };
+    return { execute, calls, ready: async () => {
+      const got = await readyDevices({ execute, file: memory });
+      return { ...got, ready: got.ready.map((d) => d.serial) };
+    } };
+  };
+  const plain = make('SN1\tdevice usb:1\nSN2\tunauthorized\nSN3\toffline\n');
+  assert.deepEqual(await plain.ready(), { ready: ['SN1'], reconnected: null, target: null }, '没记过地址：不重连；未授权、离线的不算');
+  assert.deepEqual(plain.calls, [['devices', '-l']]);
+
+  await rememberWifiTarget(WIFI, { file: memory, device: 'SN1' });
+  const lost = make('');
+  assert.deepEqual(await lost.ready(), { ready: [WIFI], reconnected: WIFI, target: WIFI }, '什么都没有：连回记下的地址');
+  assert.deepEqual(lost.calls.at(-1), ['connect', WIFI]);
+  assert.deepEqual(await make('SN1\tdevice usb:1\n').ready(), { ready: ['SN1', WIFI], reconnected: WIFI, target: WIFI }, '只插着同一副眼镜：连回 Wi-Fi 并入');
+  const already = make(`${WIFI}\tdevice\n`);
+  assert.deepEqual(await already.ready(), { ready: [WIFI], reconnected: null, target: WIFI }, '本来就连着：不算新连回来的');
+  assert.deepEqual(already.calls, [['devices', '-l']], '不发 connect');
+  assert.deepEqual(await make('', `failed to connect to '${WIFI}'\n`).ready(), { ready: [], reconnected: null, target: WIFI }, '连不上：target 留给调用方提示');
+});
+
 test('不加 --device：切到真机页才启用，之前不碰 ADB；只连着一副眼镜就自动选上', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'inklab-enable-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -202,4 +228,21 @@ test('不加 --device：切到真机页才启用，之前不碰 ADB；只连着�
   const empty = await none.service.enable();
   assert.equal(empty.enabled, true);
   assert.equal(empty.serial, '');
+});
+
+test('启用时 adb 里一台都没有、但记着上次的无线地址：连回去并自动选上', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'inklab-enable-memory-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const memory = join(dir, 'wifi-adb.json');
+  await rememberWifiTarget(WIFI, { file: memory, device: 'SN1' });
+  const calls = [];
+  const execute = async (bin, args) => {
+    calls.push(args);
+    if (args[0] === 'devices') return { stdout: 'List of devices attached\n' };
+    return { stdout: args[0] === 'connect' ? `connected to ${WIFI}\n` : '' };
+  };
+  const service = createDeviceService({ appDir: dir, execute, wifiMemory: memory, logStream: nullDeviceLogs(),
+    vision: { status: async () => ({ available: false, reason: 'test' }) } });
+  assert.equal((await service.enable()).serial, WIFI);
+  assert.ok(calls.some((args) => args[0] === 'connect' && args[1] === WIFI));
 });

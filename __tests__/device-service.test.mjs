@@ -7,7 +7,8 @@ import { createServer, request } from 'node:http';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createDeviceService, createDeviceHandler, readDeviceConfig, loadDeviceScenarios, parseAdbDevices, pngMetadata, MAX_DEVICE_RECORDING_BYTES } from '../lib/node/device-service.mjs';
+import { adbBinary } from '../lib/node/adb.mjs';
+import { createDeviceService, createDeviceHandler, readDeviceConfig, loadDeviceScenarios, pngMetadata, MAX_DEVICE_RECORDING_BYTES } from '../lib/node/device-service.mjs';
 import { parseDeviceArgs } from '../lib/node/device-e2e.mjs';
 import { nullDeviceLogs } from './support/device-logs.mjs';
 
@@ -59,12 +60,6 @@ function rawUpload(url, headers, chunks = [], end = true) {
   });
 }
 
-test('ADB inventory preserves unauthorized/offline states instead of auto-selecting them', () => {
-  const devices = parseAdbDevices('List of devices attached\nA device product:glasses model:RG_glasses transport_id:1\nB unauthorized\nC offline\n');
-  assert.deepEqual(devices.map((d) => d.state), ['device', 'unauthorized', 'offline']);
-  assert.equal(devices[0].model, 'RG_glasses');
-});
-
 test('explicit selected device, fixed argv, and unmodified raw PNG evidence', async (t) => {
   const { service, calls } = await fixture(t);
   await assert.rejects(service.select('B'), /未连接|尚未授权/);
@@ -85,7 +80,7 @@ test('explicit selected device, fixed argv, and unmodified raw PNG evidence', as
 
 test('without an adapter, basic keys and PNG capture use ADB', async (t) => {
   const waits = [];
-  const adb = process.env.ADB || 'adb';
+  const adb = adbBinary();
   const { service, calls } = await fixture(t, { asrText: false, sleepFn: async (ms) => { waits.push(ms); } });
   assert.equal((await service.status()).capabilities.wakeAssistant, false);
   await service.select('A');

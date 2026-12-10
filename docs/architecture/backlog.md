@@ -16,7 +16,7 @@
 | T-004 | 只有测试在用的导出（`toJSON`、`explainStampDiff`、`teardownSince`、`compositeLightingCanvas`、`scenarioById`、`extractDevtoolsWsUrl` 转出口、`nullDeviceLogs`、合约常量） | 同 T-002 | L | L | done（B03） |
 | T-010 | `sleep` 在 lib/node 里定义 4 次、内联 3 次、宿主内联 2 次 | `rg -n "setTimeout\(r(esolve)?, " lib host` | M | L | todo |
 | T-011 | 单次 SHA-256 十处各写各的（含 4 个本地 `sha256` 小函数） | `rg -n "createHash\('sha256'\)" lib` | M | L | todo |
-| T-012 | ADB / FFMPEG 可执行文件路径解析 11 处各自读 `process.env.ADB`，执行选项（timeout/maxBuffer）各写各的 | `rg -n "process\.env\.(ADB\|FFMPEG)" lib` | H | M | todo |
+| T-012 | ADB / FFMPEG 可执行文件路径解析 12 处各自读 `process.env.ADB`，执行选项（timeout/maxBuffer）各写各的 | `rg -n "process\.env\.(ADB\|FFMPEG)" lib` | H | M | done（B08：`ADB` 只在 `adb.mjs` 读，ESLint 守着；`FFMPEG`/`AIUI` 各只有一处读取，不动） |
 | T-013 | 目录遍历 `walk` 有 3 份（serve 的一份已无人用） | `rg -n "function walk" lib` | L | L | todo |
 | T-014 | 本机状态路径（`ROOT`、`runtimes.lock.json`、`.engine`、`llm.local.json`、`.runs`）在 serve/fetch-engine/matrix/device-e2e 各拼一次；cacheDir 越界检查两份；引擎产物文件名 `ink-glue.js`/`engine.wasm` 散落 6 处（含宿主 URL） | `rg -n "runtimes\.lock\.json\|ink-glue\.js\|engine\.wasm" lib host` | H | M | done（B04：`paths.mjs`、`engine-store.mjs`、`LANE_FILES`，ADR-0003） |
 | T-015 | 「请求的运行时 → lane」有 3–4 套实现（`resolveRuntimeId`/`selectRuntimeIds`/`e2e.resolveRequestedRuntimes`/`matrix`），另有 5 处各自从 manifest 里滤「本机可用的 lane」 | `rg -n "resolveRuntimeId\|selectRuntimeIds\|resolveRequestedRuntimes"` | H | M | done（B05：`resolveRuntimeNames`、`manifestRuntimeRegistry`；matrix 与其余入口「按整份清单 / 按本机可用」的差别仍是 Q-006） |
@@ -28,7 +28,7 @@
 | T-021 | `device-service.mjs` 839 行：HTTP 路由层、OCR 编译、对照报告、ADB 设备枚举、会话编排同居一文件 | 同上 | H | M | todo |
 | T-022 | `e2e.mjs` 882 行：参数、LLM 场景计划/录像、产物落盘、编排混在一起 | 同上 | M | M | todo |
 | T-023 | `fetch-engine.mjs` 兼 CLI、站点发现编排、下载同步、清单写入；`engine-update` 为取一个函数动态 import 整个 CLI 模块 | 同上 | M | M | todo |
-| T-024 | `device-e2e.onlySerial` 与 `device-service.enable` 各写一遍「只有一副眼镜就自动选」「无线重连」 | `rg -n "soleDeviceSerial\|reconnectRemembered"` | M | M | todo |
+| T-024 | `device-e2e.onlySerial` 与 `device-service.enable` 各写一遍「只有一副眼镜就自动选」「无线重连」 | `rg -n "soleDeviceSerial\|reconnectRemembered"` | M | M | done（B08：`readyDevices` 一份；`adb.mjs` 收走列设备与单设备选择） |
 | T-025 | 同一语义的小重复：`GRAVITY`/`9.81`、JPEG mime、`SENSOR_NAMES` 与 `TRACE_SENSORS`、`camera-mode`/`bluetooth-mode` 的 normalize 同形 | `rg -n "9\.81\|image/jpeg"` | L | L | todo |
 | T-026 | 长按镜腿有两份实现（`driver.mjs` 虚拟时钟 / `host/inklab/input.js` 真实时钟） | `rg -n "longPress" lib host` | M | M | todo |
 | T-027 | 宿主大文件：`console.js`（传感器/蓝牙块）、`stage.js`（`bootStage`）、`device.js`（hybrid 块） | 见 map.md | M | M | todo |
@@ -43,7 +43,7 @@
 | T-051 | serve 层缺行为基线：manifest 字段与路由表、LLM 配置到转发、热重载的 SSE 接线都没有端到端断言，拆 `serve.mjs`（T-020）无从验证 | 新增 `serve-{manifest,llm,watch}.test.mjs` | H | M | done（B06） |
 | T-050 | `/engine/*`（指向默认 lane 的旧别名路由）仓库内外都没有调用方，只剩 `serve-security` 测试里的路径；属于对外 HTTP 面 | `rg "/engine/" lib host __tests__` | L | L | todo（动手前再核一遍下游） |
 | T-049 | 自动化面契约：下游在用的 `window.__inklab` 方法名（`stages`、`startRecording`、`stopRecording`、`recording`、`driver`、`runScenario`、`press`）与 `state` 字段（`previewMode`、`lighting`）有测试钉住；与 docs/guide.md 的自动化面对账 | 新增契约测试 | M | L | todo |
-| T-041 | 规范实现的防回归：禁止再写本地 `sleep`/单次 `sha256`/`process.env.ADB`；浏览器侧禁 `lib/node` | ESLint `no-restricted-syntax`/`no-restricted-imports`（只用核心规则；B04 已建好这一条规则，目前管本机状态字面量，往里加即可） | H | L | doing |
+| T-041 | 规范实现的防回归：禁止再写本地 `sleep`/单次 `sha256`/`process.env.ADB`；浏览器侧禁 `lib/node` | ESLint `no-restricted-syntax`/`no-restricted-imports`（只用核心规则；B04 已建好这一条规则，往里加即可；已管本机状态字面量与 adb 可执行文件〔B08〕，`sleep`/`sha256` 待 T-010/T-011 迁完再加） | H | L | doing |
 | T-042 | 发布包无运行时依赖（`dependencies`/`peerDependencies` 为空） | `package.test.mjs` | M | L | todo |
 | T-043 | `README.md` 与 `README.zh-CN.md` 的章节标题一一对应 | `architecture.test.mjs` | M | L | todo |
 | T-044 | 兼容面契约测试：录像键归一化 + `CASSETTE_VERSION`、基线指纹输入字段 | `caps-llm`/`stamp` 契约用例 | H | M | todo |

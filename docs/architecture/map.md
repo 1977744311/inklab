@@ -42,7 +42,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | 工作台服务 | `lib/node/serve.mjs`、`serve-static.mjs`、`serve-llm.mjs`、`serve-watch.mjs`、`app-config.mjs`、`lib/multiplayer.mjs` | 装配、入口校验（Host/跨站）、manifest 在 `serve.mjs`；文件路由表与路径安全在 `serve-static.mjs`；LLM 配置与转发在 `serve-llm.mjs`；热重载（攒批、忽略表、SSE）在 `serve-watch.mjs`；`inklab.config.json` 校验在 `app-config.mjs` |
 | e2e 跑测 | `lib/node/e2e.mjs`、`e2e-browser.mjs`、`matrix.mjs`、`cli-meta.mjs` | 报告 `last-run.json` 形状在 `e2e.mjs`（matrix 读它）；用法文本在 `cli-meta.mjs` |
 | 引擎管理 | `lib/runtime-lock.mjs`、`lib/node/{paths,engine-store,engine-discovery,engine-update,engine-version,fetch-engine,npm-engine,download}.mjs` | lane 归一化/通道别名/版本比较与 lane 文件名（`LANE_FILES`）在 `runtime-lock.mjs`；本机状态的位置在 `paths.mjs`；清单读写与 lane 的盘上布局在 `engine-store.mjs`；清单只由 `fetch-engine.mjs` 写 |
-| 真机（ADB） | `lib/node/device-*.mjs`、`ws-lite.mjs`、`imu-build.mjs`、`scenario-hooks.mjs`、`lib/device-imu/shim.js`；宿主 `host/device*.js`、`host/head-pad.js` | 会话编排在 `device-service.mjs`；手势按键表在 `device-input.mjs`；锁在 `device-lock.mjs` |
+| 真机（ADB） | `lib/node/device-*.mjs`、`ws-lite.mjs`、`imu-build.mjs`、`scenario-hooks.mjs`、`lib/device-imu/shim.js`；宿主 `host/device*.js`、`host/head-pad.js` | adb 可执行文件、`adb shell`、设备枚举与「只连着一副眼镜时选谁」在 `adb.mjs`；无线重连与「现在能用的设备」`readyDevices` 在 `device-wifi.mjs`；会话编排在 `device-service.mjs`；手势按键表在 `device-input.mjs`；锁在 `device-lock.mjs` |
 | 浏览器工作台 | `host/inklab/*.js`（模拟器页）、`host/players.js`、`host/device.js` | 全局状态唯一出处 `host/inklab/state.js`；自动化面 `window.__inklab` 装配在 `host/inklab.js` |
 
 ## 5. 配置与环境变量清单
@@ -58,7 +58,8 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `INKLAB_LLM_{ENDPOINT,MODEL,API_KEY,API_KEY_FILE}` | `serve-llm.mjs` | |
 | `INKLAB_CHROME` | `e2e-browser.mjs` | |
 | `INKLAB_NO_UPDATE`、`INKLAB_UPDATE`、`INKLAB_NPM_REGISTRY` | `engine-update.mjs`、`npm-engine.mjs`、`matrix.mjs` | |
-| `ADB`、`FFMPEG`、`AIUI` | `device-*.mjs`（ADB 读 11 次）→ T-012 | |
+| `ADB` | `adb.mjs` 的 `adbBinary()`（唯一读取点，ESLint 守着） | 每次调用现读，不在导入时定死 |
+| `FFMPEG`、`AIUI` | 各只有一处：`device-mirror.mjs`、`device-agent.mjs` | |
 | `XDG_CACHE_HOME`、`AIUI_BIN_DIR` | `device-wifi.mjs`、`install-cli.mjs` | |
 
 ## 6. 工作台页面的 URL 参数
@@ -99,8 +100,9 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `architecture-rules.test.mjs`、`module-graph.test.mjs` | 上面规则与 AST 扫描器本身的自测（合成小图） |
 | `local-state.test.mjs`、`package.test.mjs` | 本机状态不入库、不进 npm 包；`paths.mjs` 里定义的每一处本机状态都被 `.gitignore` 挡住 |
 | `engine-store.test.mjs` | 清单读写、lane 目录不得越出缓存根、lane 文件缺失/哈希不符的报告 |
+| `adb.test.mjs`、`device-wifi.test.mjs` | adb 传输：可执行文件解析（环境变量现读）、列设备/截屏/shell 的 argv、单设备选择、无线重连并入「能用的设备」 |
 | `serve-{manifest,llm,watch,security,runtimes}.test.mjs`（共用 `support/serve-sandbox.mjs`） | serve 层的行为：manifest 字段与路由表、LLM 配置到转发、热重载接线、入口校验、默认运行时选择 |
-| ESLint `no-restricted-syntax`（`eslint.config.mjs`） | `runtimes.lock.json`、`llm.local.json`、lane 文件名的字面量只许出现在定义它们的模块（新增这类约束加在同一条规则里） |
+| ESLint `no-restricted-syntax`（`eslint.config.mjs`） | `runtimes.lock.json`、`llm.local.json`、lane 文件名的字面量，以及 adb 可执行文件（`'adb'`/`'ADB'` 字面量与 `.ADB` 读取），只许出现在定义它们的模块（新增这类约束加在同一条规则里） |
 
 仍由 ESLint 兜底的另一半：浏览器侧文件不给 Node 全局（`no-undef` 抓 `process`/`Buffer`，见 `eslint.config.mjs`）。
 
