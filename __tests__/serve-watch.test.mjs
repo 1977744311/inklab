@@ -6,10 +6,12 @@
 // 「某个文件出现了 / 某个文件没出现」，不数批次。
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import http from 'node:http';
-import { appendFile, copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { createChangeBatcher, WATCH_DEBOUNCE_MS, shouldIgnoreWatchPath } from '../lib/node/serve-watch.mjs';
+import { createChangeBatcher, createHotReload, WATCH_DEBOUNCE_MS, shouldIgnoreWatchPath } from '../lib/node/serve-watch.mjs';
 import { createFakeClock } from './support/fake-clock.mjs';
 import { createServeSandbox } from './support/serve-sandbox.mjs';
 
@@ -165,6 +167,57 @@ async function withLab(opts, fn) {
   });
   try { return await fn(lab, lines); } finally { await lab.close(); }
 }
+
+test('热重载的事件流：响应头、hello 帧的字节、25 秒一条注释帧的心跳，断线后心跳停掉', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const dir = await mkdtemp(join(tmpdir(), 'inklab-hot-'));
+  const project = { path: dir, type: 'directory', watchPath: dir, watchRecursive: true };
+  const hot = createHotReload({ project, log() {}, onChange() {} });
+  const req = new EventEmitter();
+  try {
+    const res = { head: null, writes: [], writeHead(status, headers) { this.head = { status, headers }; }, write(chunk) { this.writes.push(chunk); } };
+    hot.connect(req, res);
+    assert.deepEqual(res.head, {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive' },
+    });
+    assert.deepEqual(res.writes, [`event: hello\ndata: ${JSON.stringify({ input: dir, sourceType: 'directory', watching: true })}\n\n`]);
+    t.mock.timers.tick(25_000);
+    assert.deepEqual(res.writes.slice(1), [': keepalive\n\n'], '心跳是注释帧，不会触发浏览器的 onmessage');
+    req.emit('close');
+    t.mock.timers.tick(50_000);
+    assert.equal(res.writes.length, 2, '断线后心跳停了');
+  } finally {
+    req.emit('close'); // 断言失败时也不留着心跳定时器挂住进程
+    hot.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('写失败的页面被摘掉，不连累别的页面：下一批只推给还连着的', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'inklab-hot-'));
+  const lines = [];
+  const hot = createHotReload({ project: { path: dir, type: 'directory', watchPath: dir, watchRecursive: true }, log: (l) => lines.push(l), onChange() {} });
+  const fakeRes = () => ({ writes: [], fail: false, writeHead() {}, write(chunk) { if (this.fail) throw new Error('socket closed'); this.writes.push(chunk); } });
+  const [good, bad] = [fakeRes(), fakeRes()];
+  const reqs = [new EventEmitter(), new EventEmitter()];
+  try {
+    hot.connect(reqs[0], good);
+    hot.connect(reqs[1], bad);
+    bad.fail = true; // hello 之后才断
+    await writeFile(join(dir, 'a.js'), '1');
+    await until(() => lines.length >= 1, '第一批推送的日志');
+    assert.match(lines[0], /推给 2 个宿主页面/);
+    await writeFile(join(dir, 'b.js'), '2');
+    await until(() => lines.length >= 2, '第二批推送的日志');
+    assert.match(lines[1], /推给 1 个宿主页面/, '写失败的页面已被摘掉');
+    assert.equal(good.writes.filter((w) => w.startsWith('event: change\n')).length, 2, '好页面两批都收到了');
+  } finally {
+    for (const req of reqs) req.emit('close');
+    hot.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test('hello 事件说明工程与热重载是否可用；改源码推一条 change，seq 递增', async () => {
   await withLab({}, async (lab) => {

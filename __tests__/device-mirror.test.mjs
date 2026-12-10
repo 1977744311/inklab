@@ -49,7 +49,7 @@ function fixture() {
     clearTimer(id) { timers.delete(id); },
   });
   const res = new EventEmitter();
-  res.messages = []; res.writableLength = 0; res.writeHead = () => {};
+  res.messages = []; res.writableLength = 0; res.writeHead = (status, headers) => { res.head = { status, headers }; };
   res.write = (line) => { res.messages.push(line); return true; };
   res.end = () => { res.ended = true; res.emit('close'); };
   return { mirror, children, executions, timers, res };
@@ -70,6 +70,37 @@ test('one continuous capture pipeline publishes actual frames; stop clears both 
   assert.ok(executions.some((c) => c.args.some((a) => typeof a === 'string' && a.includes('/proc/$p/comm'))));
   assert.equal(timers.size, 0);
   assert.equal(res.ended, true);
+});
+
+test('the viewer stream is an event stream: headers, then a state event, then frame events', async () => {
+  const { mirror, children, res } = fixture();
+  const start = await mirror.start('SN1');
+  mirror.subscribe(start.id, res);
+  assert.deepEqual(res.head, {
+    status: 200,
+    headers: {
+      'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store',
+      connection: 'keep-alive', 'x-accel-buffering': 'no',
+    },
+  });
+  const state = /^event: state\ndata: (.+)\n\n$/s.exec(res.messages[0]);
+  assert.ok(state, res.messages[0]);
+  assert.deepEqual(JSON.parse(state[1]), mirror.snapshot());
+  children[1].stdout.write(Buffer.from([0xff, 0xd8, 42, 0xff, 0xd9]));
+  const frame = res.messages.find((m) => m.startsWith('event: frame'));
+  assert.match(frame, /^event: frame\ndata: \{"seq":1,.*"data":"[A-Za-z0-9+/=]+"\}\n\n$/s);
+  // 连接已断或慢客户端积压时不再写（最新的帧会赢），恢复后照常写。
+  const jpeg = Buffer.from([0xff, 0xd8, 42, 0xff, 0xd9]);
+  const sent = res.messages.length;
+  for (const [field, value, normal] of [['destroyed', true, false], ['writableEnded', true, false], ['writableLength', 512 * 1024 + 1, 0]]) {
+    res[field] = value;
+    children[1].stdout.write(jpeg);
+    assert.equal(res.messages.length, sent, `${field} 时不写`);
+    res[field] = normal;
+  }
+  children[1].stdout.write(jpeg);
+  assert.equal(res.messages.length, sent + 1, '恢复后照常写');
+  await mirror.stop();
 });
 
 test('closing the last browser stream automatically reclaims the encoder', async () => {

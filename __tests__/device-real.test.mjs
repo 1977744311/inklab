@@ -501,6 +501,42 @@ test('日志解析：应用日志、引擎日志、运行时事件摘要，其�
   assert.deepEqual(notableLogs([app, { ...app, source: 'ink', level: 'info' }, { ...app, source: 'ink', level: 'error' }]).length, 2);
 });
 
+test('日志流订阅是一条事件流：先说 hello，再回放最近的条目，之后新条目逐条推，断线后不再推', () => {
+  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill() {} });
+  const logs = createDeviceLogs({ spawnProcess: () => child });
+  logs.start('SN1');
+  child.stdout.emit('data', '  1.0  1 1 W Ink     : ink_script::console: first\n');
+  const res = Object.assign(new EventEmitter(), {
+    head: null, writes: [],
+    writeHead(status, headers) { this.head = { status, headers }; },
+    write(chunk) { this.writes.push(chunk); return true; },
+  });
+  logs.subscribe(res);
+  assert.deepEqual(res.head, {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive' },
+  });
+  assert.equal(res.writes[0], 'event: hello\ndata: {"running":true,"serial":"SN1"}\n\n');
+  assert.equal(res.writes[1], `data: ${JSON.stringify(logs.recent()[0])}\n\n`);
+  child.stdout.emit('data', '  2.0  1 1 W Ink     : ink_script::console: second\n');
+  assert.equal(res.writes.length, 3);
+  assert.equal(res.writes[2], `data: ${JSON.stringify(logs.recent()[1])}\n\n`);
+  res.emit('close');
+  child.stdout.emit('data', '  3.0  1 1 W Ink     : ink_script::console: third\n');
+  assert.equal(res.writes.length, 3, '断线后不再推');
+});
+
+test('日志流订阅只回放缓冲里最近的 200 条', () => {
+  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill() {} });
+  const logs = createDeviceLogs({ spawnProcess: () => child });
+  logs.start('SN1');
+  for (let i = 1; i <= 250; i += 1) child.stdout.emit('data', `  ${i}.0  1 1 W Ink     : ink_script::console: line ${i}\n`);
+  const writes = [];
+  logs.subscribe(Object.assign(new EventEmitter(), { writeHead() {}, write(chunk) { writes.push(chunk); return true; } }));
+  assert.equal(writes.length, 1 + 200, 'hello + 200 条');
+  assert.equal(writes[1], `data: ${JSON.stringify(logs.recent(250)[50])}\n\n`, '从第 51 条开始回放');
+});
+
 test('保存即推送：推送进行中又保存的，结束后合成一次再推；关掉后不再推', async (t) => {
   const { service, builds } = await serviceFixture(t);
   await service.status();
