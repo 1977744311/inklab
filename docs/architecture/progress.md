@@ -257,3 +257,12 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 - 变异验证：`bytes.mjs` 15 个（`Uint8Array`/`ArrayBuffer`/视图各自变成别名、视图忽略偏移/忽略长度、数组不拒负数/大于 255/小数与非数、`every` 换成 `some`、不先判数组、文案丢名字/缩水、数组内容丢、`Uint8Array` 视图拷了整块缓冲区、`ArrayBuffer` 丢首字节）与两个调用点的接线 4 个（media 文案名字变了/不转换不拷贝、bluetooth 文案名字变了/对 `Uint8Array` 别名）——19 个全部被抓住。
 - 独立复审（只读、在拷贝上复跑，与 B26 合并）：无阻塞项。`copyBytes` 对 `Buffer`（含池化切片）、带偏移的 `Uint8Array`、`DataView`、空数组与旧 bluetooth 实现逐字节一致；media 侧没有别处依赖「装载后与来源共享内存」或「结果是 `Buffer`」（`entry.bytes` 没有原地改写路径）；bluetooth 的 8 个调用点都经带文案的适配器。留作知悉：没有 `SharedArrayBuffer` 背的视图用例（逻辑与旧 bluetooth 相同，真实场景罕见）。
 - 验证：`npm test` 745 通过（新增 12 个：`caps-bytes` 10、media 1、bluetooth 1）、`npm run lint` 干净、e2e smoke 通过（`lib/caps/` 有改动）。
+
+### B26 · 电脑摄像头的两个入口共用一份取流前奏（T-060）
+
+- 发现：`lib/browser-camera.mjs` 的 `requestComputerCameraPermission` 与 `createComputerCameraTakePhoto` 返回的 `takePhoto` 各抄了一遍：检查 `mediaDevices.getUserMedia` 是否存在（`NotSupportedError`）、紧接着在第一次 `await` 之前发起 `getUserMedia({ video: true, audio: false })`，之后各自检查「没有视频轨道」（`NotFoundError`，同一句文案）。取流约束或错误口径要改时得同步改两处。「必须在第一次 await 之前发起」这条约束此前没有任何测试守着——起初据此把这项记进了放弃清单（「没有自动化手段能守」），其实一个「函数一返回就检查 `getUserMedia` 已被调用」的断言就能钉住：任何人在前面夹一个 `await`（或把发起推迟到微任务），调用数就是 0。
+- 做法：同文件两个私有函数——`requestCameraStream(mediaDevices)`（检查 + 同步发起，自己不 `await`，返回取流的 promise）与 `videoTracksOf(stream)`（返回视频轨道，没有就抛 `NotFoundError`）；两个入口改成 `await requestCameraStream(…)` 与 `videoTracksOf(stream)`。不新增模块（只有这个文件用，与 `stopStream`、`namedError` 同层）。生产代码 +21/−18（多出来的是两个函数的说明）。
+- 行为不变的证据：先补测试再重构——新增 5 个测试在**旧代码**上也全部通过（表征）：两个入口都在被调用的同一个同步片段里发起 `getUserMedia`；不支持时（`null`、缺 `getUserMedia`）都抛 `NotSupportedError`；没有视频轨道时都抛 `NotFoundError`（含残缺的流 `{}`/`null`），已取到的流照样停轨；取流被拒时原样抛出；授权入口回报轨道个数并停掉每条轨道。
+- 变异验证：14 个（两个入口各在发起前夹一个 `await`、取流推迟到微任务、不检查支持、支持判断取反、约束连麦克风一起要、空轨道不抛/改文案/改错误名、只留第一条轨道、拍照取第二条轨道、授权入口写死轨道数/不停轨、残缺的流直接崩）全部被抓住——最后一个一开始存活（防御式写法没有用例），补了残缺流的用例后被抓住。
+- 独立复审：与 B25 合并（见上）。针对本条：`getUserMedia` 在两个 async 入口里仍在第一次 `await` 之前同步发起；同步 `throw`（不支持）仍表现为 rejected promise；`videoTracksOf` 在流为 `null`/残缺/空数组上与旧写法一致。留作知悉：`getVideoTracks()` 返回 `[undefined]`（真实浏览器不会出现）时，旧 `takePhoto` 有 `if (!track)` 兜底，新写法只看个数、不查首项。
+- 验证：`npm test` 750 通过（新增 5 个）、`npm run lint` 干净、e2e smoke 通过（`lib/` 有改动）。
