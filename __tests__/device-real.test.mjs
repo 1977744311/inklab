@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { deviceWarnings, INFO_SCRIPT, parseDeviceInfo } from '../lib/node/device-info.mjs';
-import { GESTURES, KEY_TO_GESTURE, gestureScript, profileById, touchpadProfileFor } from '../lib/node/device-input.mjs';
+import { GESTURES, KEY_TO_GESTURE, gestureScript, keyeventArgs, keyeventCommand, profileById, touchpadProfileFor } from '../lib/node/device-input.mjs';
 import {
   assistantLogCommand, assistantProgress, buildPackage, closeAssistant, developCall, installAgent, instanceReady, openAgent, parseAiuiLine, parseDevelopResult, parseDeveloperManifest, presentedSince, returnBegunSince,
   parseProviderReply, projectAgent, projectSlug, requireNoError, withDeveloperMode,
@@ -87,6 +87,27 @@ test('没有触控板档案时退回 input keyevent；双击退回返回键，�
   assert.deepEqual(GESTURES, ['tap', 'double-tap', 'long-press', 'forward', 'backward', 'wake']);
   assert.equal(KEY_TO_GESTURE.down, 'forward');
   assert.equal(KEY_TO_GESTURE.back, 'double-tap');
+});
+
+test('没有触控板档案：每个手势退回哪个键码（亮屏前缀照旧）；有档案但没有设备节点也一样', () => {
+  const awake = "dumpsys display 2>/dev/null | grep -q 'mScreenState=ON' || { input keyevent 224; sleep 0.6; }";
+  const profile = touchpadProfileFor('ROKID,PSOC-TP-R');
+  for (const [gesture, code] of [['tap', 66], ['double-tap', 4], ['forward', 22], ['backward', 21]]) {
+    assert.equal(gestureScript(null, gesture), `${awake}; input keyevent ${code}`, gesture);
+    assert.equal(gestureScript(null, gesture, { wake: false }), `input keyevent ${code}`, gesture);
+    assert.equal(gestureScript(profile, gesture), `${awake}; input keyevent ${code}`, `${gesture}：有档案没有设备节点`);
+  }
+  assert.equal(gestureScript(null, 'wake'), 'input keyevent 224', '亮屏手势不带亮屏前缀');
+  assert.equal(gestureScript(null, 'wake', { wake: false }), 'input keyevent 224');
+});
+
+test('按键名：KEY_TO_GESTURE 的每个键都有键码，拼成的是 input keyevent 命令', () => {
+  for (const name of Object.keys(KEY_TO_GESTURE)) {
+    assert.match(keyeventCommand(name), /^input keyevent \d+$/, name);
+    assert.deepEqual(keyeventArgs(name).join(' '), keyeventCommand(name), name);
+  }
+  assert.equal(keyeventCommand('wake'), 'input keyevent 224');
+  assert.deepEqual(keyeventArgs('right'), ['input', 'keyevent', '22']);
 });
 
 test('调试包身份：ID 默认 develop.rokid.inklab.<项目>，名字带（调试），权限照 Studio 的写法补齐', () => {
@@ -488,6 +509,24 @@ test('推到真机：打开之前先把助手整个关掉，旧实例一起销�
   const exited = await service.exit();
   assert.equal(exited.left, true);
   assert.match(exited.note, /已关掉助手，销毁了 2 个实例/);
+});
+
+test('推到真机与打开已装的智能体：打开之前先亮屏', async (t) => {
+  const order = (adb) => {
+    const scripts = adb.calls.map((a) => String(a[3] || ''));
+    return { wakeAt: scripts.indexOf('input keyevent 224'), openAt: scripts.findIndex((cmd) => cmd.includes("'--method' 'open'")),
+      wakes: scripts.filter((cmd) => cmd === 'input keyevent 224').length };
+  };
+  const pushed = await serviceFixture(t);
+  await pushed.service.push();
+  const afterPush = order(pushed.adb);
+  assert.equal(afterPush.wakes, 1);
+  assert.ok(afterPush.wakeAt >= 0 && afterPush.wakeAt < afterPush.openAt, '推送：亮屏在打开之前');
+  const opened = await serviceFixture(t);
+  await opened.service.open({ page: 'pages/home/index' });
+  const afterOpen = order(opened.adb);
+  assert.equal(afterOpen.wakes, 1);
+  assert.ok(afterOpen.wakeAt >= 0 && afterOpen.wakeAt < afterOpen.openAt, '打开：亮屏在打开之前');
 });
 
 test('日志解析：应用日志、引擎日志、运行时事件摘要，其余丢掉', () => {

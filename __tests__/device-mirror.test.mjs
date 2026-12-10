@@ -32,7 +32,7 @@ test('remote lifecycle only touches the owned PID file and validates all shell p
   assert.throws(() => screenrecordCommand('/tmp/x; reboot'), /invalid/);
 });
 
-function fixture() {
+function fixture(options = {}) {
   const children = [];
   const executions = [];
   const timers = new Map();
@@ -47,6 +47,7 @@ function fixture() {
     execute: async (file, args) => { executions.push({ file, args }); return { stdout: '' }; },
     setTimer(fn, ms) { const id = ++serial; timers.set(id, { fn, ms }); return id; },
     clearTimer(id) { timers.delete(id); },
+    ...options,
   });
   const res = new EventEmitter();
   res.messages = []; res.writableLength = 0; res.writeHead = (status, headers) => { res.head = { status, headers }; };
@@ -70,6 +71,31 @@ test('one continuous capture pipeline publishes actual frames; stop clears both 
   assert.ok(executions.some((c) => c.args.some((a) => typeof a === 'string' && a.includes('/proc/$p/comm'))));
   assert.equal(timers.size, 0);
   assert.equal(res.ended, true);
+});
+
+test('keepAwake：起投屏时立刻发一次亮屏键，之后每 8 秒一次；关掉就一次都不发', async () => {
+  const wakes = (executions) => executions.filter((c) => c.args.includes('keyevent'));
+  const on = fixture();
+  await on.mirror.start('SN1');
+  assert.deepEqual(wakes(on.executions).map((c) => c.args), [['-s', 'SN1', 'shell', 'input', 'keyevent', '224']]);
+  const tick = [...on.timers.values()].filter((timer) => timer.ms === 8000);
+  assert.equal(tick.length, 1, '下一次在 8 秒后');
+  tick[0].fn();
+  assert.equal(wakes(on.executions).length, 2);
+  await on.mirror.stop();
+  const off = fixture();
+  await off.mirror.start('SN1', { keepAwake: false });
+  assert.equal(wakes(off.executions).length, 0);
+  assert.equal([...off.timers.values()].some((timer) => timer.ms === 8000), false);
+  await off.mirror.stop();
+  let busy = true;
+  const shared = fixture({ inputBusy: () => busy });
+  await shared.mirror.start('SN1');
+  assert.equal(wakes(shared.executions).length, 0, '输入通道被场景或操作占着：不插亮屏键');
+  busy = false;
+  [...shared.timers.values()].find((timer) => timer.ms === 8000).fn();
+  assert.equal(wakes(shared.executions).length, 1, '占用结束后下一次照常发');
+  await shared.mirror.stop();
 });
 
 test('the viewer stream is an event stream: headers, then a state event, then frame events', async () => {

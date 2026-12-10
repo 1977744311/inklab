@@ -28,10 +28,10 @@ export default [
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    // 单一出处：本机状态放在哪、一条 lane 在盘上叫什么、adb 可执行文件怎么定、单次摘要怎么算、Host 头是不是回环名、文本 / JSON 回复与事件流（SSE）怎么写，只在定义它们的模块里写，别处 import
+    // 单一出处：本机状态放在哪、一条 lane 在盘上叫什么、adb 可执行文件怎么定、单次摘要怎么算、Host 头是不是回环名、文本 / JSON 回复与事件流（SSE）怎么写、按键的 Android 键码，只在定义它们的模块里写，别处 import
     // （见 docs/architecture/map.md §5）。新增这类约束都加在这一个 no-restricted-syntax 里：同名规则后者整体覆盖前者。
     files: ['lib/**/*.mjs', 'host/**/*.js', 'bin/**/*.mjs', 'scenarios/**/*.mjs'],
-    ignores: ['lib/node/paths.mjs', 'lib/runtime-lock.mjs', 'lib/node/adb.mjs', 'lib/node/hash.mjs', 'lib/node/loopback.mjs', 'lib/node/reply.mjs'],
+    ignores: ['lib/node/paths.mjs', 'lib/runtime-lock.mjs', 'lib/node/adb.mjs', 'lib/node/hash.mjs', 'lib/node/loopback.mjs', 'lib/node/reply.mjs', 'lib/node/device-input.mjs'],
     rules: {
       'no-restricted-syntax': ['error',
         { selector: "Literal[value='runtimes.lock.json']", message: '清单路径用 lib/node/paths.mjs 的 RUNTIMES_LOCK_PATH。' },
@@ -55,6 +55,10 @@ export default [
         {
           selector: "Property[key.value=/^content-type$/i][value.value=/^(text\\/event-stream|text\\/plain|application\\/json; charset)/]",
           message: '文本 / JSON 回复与事件流（SSE）的响应头用 lib/node/reply.mjs 的 sendText() / sendJson() / openEventStream() / sseFrame() / sseComment()，别手写 content-type。',
+        },
+        {
+          selector: "Literal[value=/input keyevent( |$)/], TemplateElement[value.cooked=/input keyevent( |$)/], ArrayExpression > Literal[value='input'] + Literal[value='keyevent']",
+          message: '按键（Android 键码）用 lib/node/device-input.mjs 的 keyeventArgs() / keyeventCommand()：别手写 input keyevent 和键码。',
         },
       ],
     },

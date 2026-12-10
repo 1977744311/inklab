@@ -91,6 +91,13 @@ test('without an adapter, basic keys and PNG capture use ADB', async (t) => {
   assert.equal(receipt.dispatched, true);
   assert.equal(receipt.resultVerified, false);
   assert.deepEqual(calls.at(-1), { file: adb, args: ['-s', 'A', 'shell', 'input', 'keyevent', '22'] });
+  for (const [name, code] of [['left', '21'], ['right', '22'], ['up', '19'], ['down', '20'], ['enter', '66'], ['back', '4'], ['wake', '224']]) {
+    await service.manual({ command: 'key', value: name, waitMs: 0 });
+    assert.deepEqual(calls.at(-1), { file: adb, args: ['-s', 'A', 'shell', 'input', 'keyevent', code] }, name);
+  }
+  for (const value of ['toString', '__proto__', 'power', 'long-press', '', 22, null, undefined]) {
+    await assert.rejects(service.manual({ command: 'key', value, waitMs: 0 }), /不支持的按键/, String(value));
+  }
   await service.manual({ command: 'key', value: 'back', waitMs: 900 });
   assert.deepEqual(waits, [900]);
   const shot = await service.screenshot('adb-raw');
