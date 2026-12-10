@@ -1,4 +1,4 @@
-# ADR-0001 架构规则用 node:test 与 ESLint 核心规则固化，不引入新依赖
+# ADR-0001 架构规则用 node:test 与 ESLint 核心规则固化，解析靠 ESLint 同款的 espree
 
 状态：采纳
 
@@ -13,16 +13,18 @@
 | dependency-cruiser / madge | 新增开发依赖与一套规则 DSL；规则与测试分处两处 |
 | TypeScript `checkJs` | 新增依赖，且需要给整个代码库补类型注解，改动面远大于目标 |
 | `eslint-plugin-import` 等插件 | 新增依赖；浏览器绝对路径（`/host/lib/…`）要额外配置解析 |
-| **`node:test` 架构测试 + 共享扫描器 + ESLint 核心规则** | 要自己维护一个小扫描器（基于正则，看不到运行时拼接的动态路径），但扫描器本身有单测，且零依赖 |
+| 自写正则扫描器 | 试过：测试里嵌入的源码字符串、`imu-build` 生成代码的模板会被误认成真实依赖边，12 个文件对不上 AST |
+| **`node:test` 架构测试 + espree 读 AST + ESLint 核心规则** | espree 已经是 ESLint 的依赖，只需在 `devDependencies` 里声明它（`package.json`/lock 各一行）；解析器与 lint 用的完全一致 |
 
 ## 决策
 
-1. 依赖方向、无环、可达性、导出引用方、仓库卫生这类**全局结构规则**写成 `__tests__/*.test.mjs`，共用 `__tests__/support/` 里的扫描器；`boundaries`、`host-modules` 等既有测试迁到同一扫描器，不留两份。
-2. 「同一件事只许一种写法」这类**局部写法规则**用 ESLint 核心的 `no-restricted-syntax` / `no-restricted-imports` 表达，错误信息直接指向权威实现。
-3. 不新增任何依赖。需要新能力先看 Node ≥ 22 的标准库。
+1. 依赖方向、无环、可达性、导出引用方、仓库卫生这类**全局结构规则**写成 `__tests__/*.test.mjs`，共用 `__tests__/support/` 里的 AST 模块图扫描器；`boundaries`、`host-modules` 两个各带私有扫描器的旧测试并入同一套，不留两份。
+2. 规则表与检查函数放在 `support/architecture-rules.mjs`，并用合成的小模块图自测：规则悄悄失效时会有测试变红。
+3. 「同一件事只许一种写法」这类**局部写法规则**用 ESLint 核心的 `no-restricted-syntax` / `no-restricted-imports` 表达，错误信息直接指向权威实现。
+4. 运行时依赖保持为零。开发依赖只允许加「已被现有工具链安装、且显著提升规则可靠性」的包（`espree`），不引入新的依赖树。
 
 ## 后果
 
 - 规则与代码同仓同测，`npm test` / `npm run lint` 即全部门禁，CI 无需改动。
-- 扫描器只认静态字符串路径；动态拼接的 `import()` 必须像现有代码一样用字面量或在扫描器里登记。
-- 新规则必须先在旧状态下失败、再在新状态下通过，才算有效。
+- 扫描器只认静态字符串路径；运行时拼接的 `import()` 视为外部，需要时在规则表里登记。
+- 新规则必须先在旧状态下失败、再在新状态下通过，才算有效（突变验证）。

@@ -1,12 +1,32 @@
-// 仓库级机器规则：把已经确立的工程规范变成会失败的测试，防止已消除的混乱被悄悄带回来。
-// 与 boundaries.test.mjs（浏览器/Node 分层）、host-modules.test.mjs（宿主模块图）互补。
-// 治理背景与决策见 docs/architecture/。
+// 仓库级架构规则：把已确立的工程规范变成会失败的测试，防止已消除的混乱被悄悄带回来。
+// 规则表与检查函数在 support/architecture-rules.mjs（architecture-rules.test.mjs 证明它们抓得到违规），
+// 模块图来自 support/module-graph.mjs（espree 解析 AST）。治理背景与决策见 docs/architecture/。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { extname, relative } from 'node:path';
+import { extname, join, relative } from 'node:path';
 
 import { ROOT, listFiles } from './support/sources.mjs';
+import { scanRepo, findCycles, resolveSpecifier } from './support/module-graph.mjs';
+import { danglingImports, layerViolations, browserViolations, orphanModules } from './support/architecture-rules.mjs';
+
+const repo = scanRepo();
+
+/** host/*.html 里 <script src> 指向的模块：浏览器页面的入口。 */
+async function htmlEntries() {
+  const entries = [];
+  for (const path of await listFiles(join(ROOT, 'host'))) {
+    if (!path.endsWith('.html')) continue;
+    const file = relative(ROOT, path);
+    for (const m of (await readFile(path, 'utf8')).matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
+      const target = resolveSpecifier(file, m[1]);
+      if (target) entries.push(target);
+    }
+  }
+  return entries;
+}
+
+// ── 仓库卫生 ─────────────────────────────────────────────────────────────
 
 const LOCAL_STATE = /(^|[\\/])(node_modules|\.git|\.engine|\.runs)([\\/]|$)/;
 const BINARY_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.aix', '.wasm', '.ttf', '.otf']);
@@ -20,4 +40,28 @@ test('文本源码里不许有 NUL 字节：它会让 git / rg / diff 把整个�
     if ((await readFile(file)).includes(0)) offenders.push(relative(ROOT, file));
   }
   assert.deepEqual(offenders, [], '需要 NUL 作分隔符时写转义 \\0，不要把字面 NUL 存进源码');
+});
+
+// ── 模块图 ───────────────────────────────────────────────────────────────
+
+test('仓库内的每个 import 都能解析到一个文件', async () => {
+  const modules = await repo;
+  assert.ok(modules.size > 100, `扫描到的模块太少（${modules.size}），目录结构变了？`);
+  assert.deepEqual(danglingImports(modules), []);
+});
+
+test('模块之间没有循环依赖（静态、动态 import 都算）', async () => {
+  assert.deepEqual(findCycles(await repo).map((cycle) => cycle.join(' ↔ ')), []);
+});
+
+test('依赖方向：只许朝下（bin → lib/node → lib → lib/caps；host → lib、scenarios）', async () => {
+  assert.deepEqual(layerViolations(await repo), []);
+});
+
+test('浏览器侧代码只用 web 标准 API：不 import Node 内置模块与包名，不碰 Buffer / process', async () => {
+  assert.deepEqual(browserViolations(await repo), []);
+});
+
+test('每个产品模块都能从某个入口走到：没人 import 的模块是死文件，或只靠副作用生效而静默失效', async () => {
+  assert.deepEqual(orphanModules(await repo, await htmlEntries()), [], '入口：bin/、scripts/、host/*.html 的 <script>，以及 EXTRA_ENTRIES');
 });

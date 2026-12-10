@@ -1,0 +1,142 @@
+// 模块图扫描器本身的单测：架构规则的可信度取决于它读 import / export 的准确度。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { parseModule, resolveSpecifier, findCycles, reachableFrom, areaOf } from './support/module-graph.mjs';
+
+const parse = (source, file = 'lib/x.mjs') => parseModule(file, source);
+
+test('说明符解析：相对路径、浏览器绝对 URL 映射到仓库目录，外部模块为 null', () => {
+  assert.equal(resolveSpecifier('lib/node/a.mjs', '../driver.mjs'), 'lib/driver.mjs');
+  assert.equal(resolveSpecifier('lib/a.mjs', './caps/llm.mjs'), 'lib/caps/llm.mjs');
+  assert.equal(resolveSpecifier('host/inklab/a.js', '/host/lib/shots.mjs'), 'lib/shots.mjs');
+  assert.equal(resolveSpecifier('host/inklab/a.js', '/host/inklab/state.js'), 'host/inklab/state.js');
+  assert.equal(resolveSpecifier('host/inklab/a.js', '/scenarios/index.mjs'), 'scenarios/index.mjs');
+  for (const spec of ['node:fs', '/app/e2e/x.mjs', '/runtimes/a/ink-glue.js', 'eslint']) {
+    assert.equal(resolveSpecifier('lib/a.mjs', spec), null, spec);
+  }
+});
+
+test('import：具名（含别名与多行）、默认、命名空间、裸 import', () => {
+  const m = parse(`
+    import def from './a.mjs';
+    import { one, two as deux } from './b.mjs';
+    import {
+      multi,
+      line,
+    } from './c.mjs';
+    import * as ns from './d.mjs';
+    import dflt, { extra } from './e.mjs';
+    import './side-effect.mjs';
+  `);
+  const names = Object.fromEntries(m.imports.map((i) => [i.spec, i.names]));
+  assert.deepEqual(names, {
+    './a.mjs': ['default'], './b.mjs': ['one', 'two'], './c.mjs': ['multi', 'line'],
+    './d.mjs': '*', './e.mjs': ['default', 'extra'], './side-effect.mjs': [],
+  });
+});
+
+test('字符串、模板、注释里长得像 import 的文本不算依赖', () => {
+  const m = parse([
+    "const a = \"import { x } from './fake-string.mjs'\";",
+    'const b = `',
+    "import y from './fake-template.mjs';",
+    '`;',
+    "// import z from './fake-comment.mjs';",
+    "/* import w from './fake-block.mjs'; */",
+    "import real from './real.mjs';",
+  ].join('\n'));
+  assert.deepEqual(m.imports.map((i) => i.spec), ['./real.mjs']);
+});
+
+test('import()：能确定取走的名字就记名字，否则是整个命名空间；带 ${} 的路径不算', () => {
+  const m = parse(`
+    const { a, b: renamed } = await import('./destructured.mjs');
+    const one = (await import('./member.mjs')).picked;
+    const whole = await import('./whole.mjs');
+    await import('./bare.mjs');
+    await import(\`./\${dynamic}.mjs\`);
+    await import(computed);
+  `);
+  const names = Object.fromEntries(m.imports.map((i) => [i.spec, i.names]));
+  assert.deepEqual(names, {
+    './destructured.mjs': ['a', 'b'], './member.mjs': ['picked'], './whole.mjs': '*', './bare.mjs': '*',
+  });
+  assert.ok(m.imports.every((i) => i.kind === 'dynamic'));
+});
+
+test('export：声明、解构、清单（含别名与 default）、re-export、export *', () => {
+  const m = parse(`
+    export function fn() {}
+    export async function afn() {}
+    export class Klass {}
+    export const A = 1, B = 2;
+    export const { c, d: renamedD } = obj;
+    export let [e] = arr;
+    const hidden = 1, shown = 2;
+    export { shown, hidden as exposed, shown as default };
+    export { fromElsewhere, other as another } from './re.mjs';
+    export * from './all.mjs';
+    export * as space from './ns.mjs';
+  `);
+  assert.deepEqual([...m.exports].sort(), [
+    'A', 'B', 'Klass', 'afn', 'another', 'c', 'default', 'e', 'exposed', 'fn', 'fromElsewhere', 'renamedD', 'shown', 'space',
+  ]);
+  assert.deepEqual(m.reexportAll, ['lib/all.mjs']);
+  const re = m.imports.filter((i) => i.kind === 'reexport').map((i) => [i.spec, i.names]);
+  assert.deepEqual(re, [['./re.mjs', ['fromElsewhere', 'other']], ['./all.mjs', '*'], ['./ns.mjs', '*']]);
+});
+
+test('export default 声明', () => {
+  assert.deepEqual(parse('export default function () {}').exports, ['default']);
+  assert.deepEqual(parse('export default { a: 1 };').exports, ['default']);
+});
+
+test('references：不数声明、导出清单、属性名；数调用；不数函数体内的自我递归', () => {
+  const m = parse(`
+    export function used() {}
+    export function unused() {}
+    export function recursive(n) { return n ? recursive(n - 1) : 0; }
+    export const CONST = 1;
+    function helper() { return used(); }
+    const obj = { unused: 1, helper };
+    obj.unused;
+    export { helper as aliased };
+    const shorthand = { CONST };
+  `);
+  assert.equal(m.references('used'), 1, 'helper 里调用了 used');
+  assert.equal(m.references('unused'), 0, '同名属性与成员访问不是对导出函数的引用');
+  assert.equal(m.references('recursive'), 0, '只有自我递归 = 没人用');
+  assert.equal(m.references('CONST'), 1, '简写属性 { CONST } 是一次引用');
+  assert.equal(m.references('helper'), 1, '对象简写里引用了 helper；导出清单不算');
+});
+
+test('经典脚本（非模块）也能解析', () => {
+  const m = parse('(function () { var x = 1; with (window) { x = 2; } })();', 'lib/device-imu/shim.js');
+  assert.equal(m.sourceType, 'script');
+});
+
+test('环检测：自环、二元环、长环；无环图为空', () => {
+  const graph = (edges) => new Map(Object.entries(edges).map(([file, deps]) => [file, {
+    imports: deps.map((target) => ({ target })), reexportAll: [],
+  }]));
+  assert.deepEqual(findCycles(graph({ a: ['b'], b: ['c'], c: [] })), []);
+  assert.deepEqual(findCycles(graph({ a: ['a'] })), [['a']]);
+  assert.deepEqual(findCycles(graph({ a: ['b'], b: ['a'], c: ['a'] })), [['a', 'b']]);
+  assert.deepEqual(findCycles(graph({ a: ['b'], b: ['c'], c: ['a'], d: [] })), [['a', 'b', 'c']]);
+});
+
+test('可达性：沿任意依赖边，入口自己也算', () => {
+  const modules = new Map(Object.entries({ entry: ['a'], a: ['b'], b: [], orphan: ['a'] })
+    .map(([file, deps]) => [file, { imports: deps.map((target) => ({ target })), reexportAll: [] }]));
+  assert.deepEqual([...reachableFrom(modules, ['entry'])].sort(), ['a', 'b', 'entry']);
+});
+
+test('区域划分', () => {
+  assert.equal(areaOf('lib/node/serve.mjs'), 'lib/node');
+  assert.equal(areaOf('lib/caps/llm.mjs'), 'lib/caps');
+  assert.equal(areaOf('lib/driver.mjs'), 'lib');
+  assert.equal(areaOf('lib/device-imu/shim.js'), 'lib');
+  assert.equal(areaOf('host/inklab/state.js'), 'host');
+  assert.equal(areaOf('eslint.config.mjs'), 'root');
+});

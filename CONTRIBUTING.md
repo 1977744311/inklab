@@ -45,7 +45,9 @@ own list, also git-ignored, so nothing it writes can end up in a commit) and dow
   `npm test` fails if a binary, the list or a local config would end up in the package.
 - **Layering.** Code under `lib/` (except `lib/node/`), `host/` and `scenarios/` is loaded by the
   browser and must not depend on Node: no `node:` modules, no `Buffer` or `process`, nothing from
-  `lib/node/`. `__tests__/boundaries.test.mjs` enforces it.
+  `lib/node/`. `__tests__/architecture.test.mjs` enforces it, together with the import direction
+  (`bin` → `lib/node` → `lib` → `lib/caps`; `host` → `lib`), no import cycles and no module that
+  no entry point reaches.
 - **No product or private data.** InkLab must install and test without any sibling product
   repository. Fixtures, tests and docs use neutral sample content; product assertions and device
   control scripts belong to the application that owns them (see [docs/device.md](docs/device.md)).
@@ -65,7 +67,7 @@ own list, also git-ignored, so nothing it writes can end up in a commit) and dow
 ## Style
 
 ESLint (`npm run lint`) and `.editorconfig`. Plain ES modules, no build step, no runtime
-dependencies (the three devDependencies are for linting only). Keep modules small and pure where
+dependencies (the devDependencies are for linting and the architecture tests only). Keep modules small and pure where
 possible so they can be tested without a browser; browser-only code stays in `host/`.
 
 ## Tests

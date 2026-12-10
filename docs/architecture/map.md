@@ -19,7 +19,7 @@ scenarios/*      内置场景（浏览器侧）                       → 只依
 scripts/*        独立脚本（install-cli）                    → 无仓库内依赖
 ```
 
-以上方向在基线时**全部成立**（用依赖图核对过）。目前只有「浏览器侧不碰 Node」与「宿主模块图」被测试固化 → T-040。
+以上方向在基线时**全部成立**（用依赖图核对过），自 B02 起由 `__tests__/architecture.test.mjs` 固化：依赖方向、无环、无悬空 import、无孤儿模块、浏览器侧不碰 Node。规则表在 `__tests__/support/architecture-rules.mjs`。
 
 ## 3. 入口（非 `import` 边到达的模块）
 
@@ -95,7 +95,8 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 
 | 测试 | 固化的规则 |
 | --- | --- |
-| `boundaries.test.mjs` | 浏览器侧代码不碰 Node 内置模块/`Buffer`/`process`/`lib/node` |
-| `host-modules.test.mjs` | `host/inklab/*` 全部可从入口到达且无环 |
+| `architecture.test.mjs` | 文本源码无 NUL；每个 import 可解析；全仓库无环；依赖方向（`LAYERS`）；浏览器侧不碰 Node 内置/包名/`Buffer`/`process`；每个产品模块可从入口到达 |
+| `architecture-rules.test.mjs`、`module-graph.test.mjs` | 上面规则与 AST 扫描器本身的自测（合成小图） |
 | `local-state.test.mjs`、`package.test.mjs` | 本机状态不入库、不进 npm 包 |
-| `architecture.test.mjs` | 文本源码无 NUL 字节（B01 起）；其余规则随批次加入 |
+
+仍由 ESLint 兜底的另一半：浏览器侧文件不给 Node 全局（`no-undef` 抓 `process`/`Buffer`，见 `eslint.config.mjs`）。

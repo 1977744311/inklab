@@ -33,3 +33,11 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 
 - 改动：`lib/caps/sensors.mjs` 的 `sessionKey` 把字面 NUL 字节换成转义 `\0`（语义不变，文件恢复为文本）；新增 `__tests__/support/sources.mjs`（目录遍历与注释剥离），`boundaries.test.mjs` 迁过去；新增 `__tests__/architecture.test.mjs` 的「文本源码无 NUL」规则。
 - 验证：新规则在旧状态下失败、新状态下通过；`npm test`、`npm run lint` 全绿。
+
+### B02 · AST 模块图与全仓库架构规则
+
+- 新增：`__tests__/support/module-graph.mjs`（espree 解析 AST 的模块图：import/export/动态 import、环检测、可达性）、`support/architecture-rules.mjs`（规则表 + 检查函数）、`module-graph.test.mjs` 与 `architecture-rules.test.mjs`（扫描器与规则的自测）；`architecture.test.mjs` 增加：import 可解析、无环、依赖方向、浏览器侧不碰 Node、无孤儿模块。
+- 删除：`boundaries.test.mjs`、`host-modules.test.mjs`——它们各带一份私有正则扫描器，规则被新测试完全覆盖（范围更大：后者只管 `host/inklab/`，现在是全仓库）。
+- 依赖：`espree` 声明为 devDependency（ESLint 已经装了它，`package.json`/lock 各一行），见 ADR-0001。
+- 验证：基线时上述规则全部成立（无环、分层方向、无孤儿）；对每条规则做了突变验证（注入违规→对应规则变红→还原）；`npm test`、`npm run lint` 全绿。
+- 发现：下游产品仓库在浏览器侧直接 `import('/host/inklab/state.js')`、`'/host/inklab/recording.js'`、`'/host/lib/lighting.mjs'`，并经 `@aiui/inklab/lib/*` 使用 `createDriver`/`cassetteKey` 等——这是实测公开面，在 B03 固化（T-048）后才能安全清理死导出。

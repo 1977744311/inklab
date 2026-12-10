@@ -37,7 +37,9 @@
 
 | ID | 约束 | 落点 | 价值 | 风险 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| T-040 | 全仓库模块图：无环、按目录分层的依赖方向、每个模块可从某个入口到达、每个导出有引用方 | `architecture.test.mjs` + `support/module-graph.mjs`；`boundaries`/`host-modules` 迁到同一扫描器 | H | L | todo |
+| T-040 | 全仓库模块图：无环、按目录分层的依赖方向、每个模块可从某个入口到达、import 可解析、浏览器侧不碰 Node；`boundaries`/`host-modules` 并入 | `architecture.test.mjs` + `support/{module-graph,architecture-rules}.mjs` | H | L | done（B02） |
+| T-047 | 每个导出必须有引用方（含自己模块内的使用），否则就是公开面登记；导出只被测试引用且自身无人用 = 死代码 | `architecture-rules.mjs` 增加 `unusedExports`，依赖 T-048 的公开面表 | H | M | todo |
+| T-048 | 下游真实依赖面（实测，见 map.md §10）变成契约测试，成为「公开面」的唯一登记处 | `__tests__/public-surface.test.mjs` | H | L | todo |
 | T-041 | 规范实现的防回归：禁止再写本地 `sleep`/单次 `sha256`/`process.env.ADB`；浏览器侧禁 `lib/node` | ESLint `no-restricted-syntax`/`no-restricted-imports`（只用核心规则） | H | L | todo |
 | T-042 | 发布包无运行时依赖（`dependencies`/`peerDependencies` 为空） | `package.test.mjs` | M | L | todo |
 | T-043 | `README.md` 与 `README.zh-CN.md` 的章节标题一一对应 | `architecture.test.mjs` | M | L | todo |
@@ -54,6 +56,7 @@
 | Q-003 | `inklab-device <app> --scenario` 在代码里强制 `--serial`，`docs/device.md` 写「只有一副眼镜可省略」 | 要改代码还是改文档，取决于期望行为 |
 | Q-004 | `inklab`（serve）把未知 `--xxx` 当位置参数静默吞掉，`inklab-e2e`/`inklab-matrix` 会报错退出 | 统一会改变 CLI 行为/退出码 |
 | Q-005 | `window.__inklab` 直接就是内部 `state` 对象，内部字段（`mods`、`llmOverride` 等）随公开面泄漏 | 收窄会破坏可能存在的外部 CDP 脚本 |
+| Q-007 | `package.json` 的 `exports: { "./lib/*": … }` 把整个 `lib/` 变成未文档化的公开面（下游实测只用其中一小部分） | 收窄成显式列表会破坏未知下游，需要决定公开面承诺范围 |
 | Q-006 | `inklab-matrix --runtime` 按整份清单解析通道名（含未缓存的 lane），与 `inklab`/`inklab-e2e` 按「本机可用」解析不一致 | 统一会改变 matrix 的行为 |
 
 ## 四、已放弃（评估后不做）

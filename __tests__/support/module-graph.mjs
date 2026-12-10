@@ -1,0 +1,227 @@
+// 仓库模块图扫描器：架构类测试共用（依赖方向、无环、可达性、导出有人用）。
+// 用 ESLint 同款解析器 espree 读 AST，不靠正则——字符串、模板里长得像 import 的文本不会被误认。
+// 只认静态字符串路径；运行时拼出来的路径（`/app/…`、`/runtimes/…`、带 ${} 的模板）按外部处理。
+import { readFile } from 'node:fs/promises';
+import { posix, relative, sep } from 'node:path';
+import { parse, VisitorKeys } from 'espree';
+
+import { ROOT, listSources } from './sources.mjs';
+
+/** 浏览器里的绝对 URL 前缀 → 仓库目录（服务端把 lib/ 挂在 /host/lib/ 下）。 */
+const URL_PREFIXES = [['/host/lib/', 'lib/'], ['/host/', 'host/'], ['/scenarios/', 'scenarios/']];
+
+/** 本机状态与产物目录：不是源码，不进图。 */
+const NOT_SOURCE = /(^|\/)(node_modules|\.git|\.engine|\.runs|report)(\/|$)/;
+
+/** 把 import 说明符解析成仓库内相对路径；外部模块（node:、/app/…、/runtimes/…）返回 null。 */
+export function resolveSpecifier(from, spec) {
+  if (spec.startsWith('./') || spec.startsWith('../')) return posix.join(posix.dirname(from), spec);
+  for (const [prefix, dir] of URL_PREFIXES) {
+    if (spec.startsWith(prefix)) return dir + spec.slice(prefix.length);
+  }
+  return null;
+}
+
+/** 深度优先遍历；enter(node, 祖先链) 返回后再进子节点，leave 在子节点之后。 */
+function walk(node, enter, leave, ancestors = []) {
+  enter(node, ancestors);
+  ancestors.push(node);
+  for (const key of VisitorKeys[node.type] ?? []) {
+    const child = node[key];
+    if (Array.isArray(child)) for (const c of child) c && walk(c, enter, leave, ancestors);
+    else if (child) walk(child, enter, leave, ancestors);
+  }
+  ancestors.pop();
+  leave?.(node, ancestors);
+}
+
+/** 声明处绑定的所有标识符名（含解构）。 */
+function bindingNames(pattern, out = []) {
+  if (!pattern) return out;
+  if (pattern.type === 'Identifier') out.push(pattern.name);
+  else if (pattern.type === 'ObjectPattern') pattern.properties.forEach((p) => bindingNames(p.value ?? p.argument, out));
+  else if (pattern.type === 'ArrayPattern') pattern.elements.forEach((e) => bindingNames(e, out));
+  else if (pattern.type === 'AssignmentPattern') bindingNames(pattern.left, out);
+  else if (pattern.type === 'RestElement') bindingNames(pattern.argument, out);
+  return out;
+}
+
+const nameOf = (node) => node.name ?? node.value;
+
+/** `import()` 取走了哪些导出：`const { a } = await import()`、`(await import()).a` 能确定，其余当作整个命名空间。 */
+function dynamicImportNames(ancestors) {
+  const await_ = ancestors.at(-1);
+  const holder = ancestors.at(-2);
+  if (await_?.type !== 'AwaitExpression' || !holder) return '*';
+  if (holder.type === 'VariableDeclarator' && holder.id.type === 'ObjectPattern') {
+    const names = holder.id.properties.map((p) => (p.type === 'Property' && !p.computed ? nameOf(p.key) : null));
+    return names.includes(null) ? '*' : names;
+  }
+  if (holder.type === 'MemberExpression' && !holder.computed) return [holder.property.name];
+  return '*';
+}
+
+/**
+ * 解析一个模块。
+ * imports: { spec, target, kind: 'static'|'dynamic'|'reexport', names: string[] | '*' }
+ *   names 是被引用的导出名（'default' = 默认导出）；'*' = 整个命名空间（含无法确定具体名字的动态导入）。
+ *   target 是仓库内相对路径，外部模块为 null。
+ * exports: 对外暴露的名字（含 'default'）。reexportAll: `export * from` 的目标路径。
+ * references(name): 本模块自己引用 name 的次数——不含声明、导出清单、属性名、以及它自己函数体内的递归。
+ */
+export function parseModule(file, source) {
+  let ast;
+  let sourceType = 'module';
+  try {
+    ast = parse(source, { ecmaVersion: 'latest', sourceType });
+  } catch {
+    sourceType = 'script'; // 注入页面的经典脚本（如 lib/device-imu/shim.js）
+    ast = parse(source, { ecmaVersion: 'latest', sourceType });
+  }
+
+  const imports = [];
+  const exports = [];
+  const reexportAll = [];
+  const add = (spec, kind, names) => imports.push({ spec, target: resolveSpecifier(file, spec), kind, names });
+
+  for (const node of ast.body) {
+    if (node.type === 'ImportDeclaration') {
+      const names = node.specifiers.map((s) => (s.type === 'ImportDefaultSpecifier' ? 'default'
+        : s.type === 'ImportNamespaceSpecifier' ? '*' : nameOf(s.imported)));
+      add(node.source.value, 'static', names.includes('*') ? '*' : names);
+    } else if (node.type === 'ExportNamedDeclaration') {
+      if (node.source) add(node.source.value, 'reexport', node.specifiers.map((s) => nameOf(s.local)));
+      if (node.declaration?.id) exports.push(node.declaration.id.name);
+      for (const d of node.declaration?.declarations ?? []) exports.push(...bindingNames(d.id));
+      for (const s of node.specifiers) exports.push(nameOf(s.exported));
+    } else if (node.type === 'ExportAllDeclaration') {
+      add(node.source.value, 'reexport', '*');
+      if (node.exported) exports.push(nameOf(node.exported));
+      else reexportAll.push(resolveSpecifier(file, node.source.value));
+    } else if (node.type === 'ExportDefaultDeclaration') {
+      exports.push('default');
+    }
+  }
+
+  const refs = new Map();
+  const selfScope = new Map(); // 正在遍历的函数/类声明自己的名字 → 深度（函数体内对自己的引用不算「被用」）
+  const enclosingName = (node) => {
+    if ((node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') && node.id) return node.id.name;
+    if (node.type === 'VariableDeclarator' && node.id.type === 'Identifier') return node.id.name;
+    return null;
+  };
+  const isReference = (node, parent) => {
+    if (!parent) return true;
+    switch (parent.type) {
+      case 'MemberExpression': return parent.object === node || parent.computed;
+      case 'Property': return parent.shorthand ? parent.value === node : (parent.value === node || parent.computed);
+      case 'MethodDefinition': case 'PropertyDefinition': return parent.computed && parent.key === node;
+      case 'FunctionDeclaration': case 'ClassDeclaration': return parent.id !== node;
+      case 'VariableDeclarator': return parent.id !== node;
+      case 'ExportSpecifier': case 'ImportSpecifier': case 'ImportDefaultSpecifier': case 'ImportNamespaceSpecifier':
+      case 'LabeledStatement': case 'BreakStatement': case 'ContinueStatement': case 'MetaProperty': return false;
+      default: return true;
+    }
+  };
+  walk(ast, (node, ancestors) => {
+    const parent = ancestors.at(-1);
+    const self = enclosingName(node);
+    if (self) selfScope.set(self, (selfScope.get(self) ?? 0) + 1);
+    if (node.type === 'ImportExpression' && node.source.type === 'Literal' && typeof node.source.value === 'string') {
+      add(node.source.value, 'dynamic', dynamicImportNames(ancestors));
+    }
+    if (node.type === 'Identifier' && isReference(node, parent) && !selfScope.get(node.name)) {
+      refs.set(node.name, (refs.get(node.name) ?? 0) + 1);
+    }
+  }, (node) => {
+    const self = enclosingName(node);
+    if (self) selfScope.set(self, selfScope.get(self) - 1);
+  });
+
+  return {
+    file,
+    sourceType,
+    imports,
+    exports: [...new Set(exports)],
+    reexportAll,
+    references: (name) => refs.get(name) ?? 0,
+  };
+}
+
+/** 扫描整个仓库的 JS 源码，返回 Map<相对路径, 模块信息>；node_modules / 本机状态目录 / 报告目录不进。 */
+export async function scanRepo() {
+  const posixRel = (path) => relative(ROOT, path).split(sep).join('/');
+  const files = await listSources(ROOT, (path) => NOT_SOURCE.test(posixRel(path)));
+  const modules = new Map();
+  for (const path of files) {
+    const rel = posixRel(path);
+    modules.set(rel, parseModule(rel, await readFile(path, 'utf8')));
+  }
+  return modules;
+}
+
+/** 模块 file 在仓库内的依赖目标（静态、动态、re-export 都算；外部模块与不在图里的目标不算）。 */
+export function dependenciesOf(modules, file) {
+  const targets = new Set();
+  for (const edge of modules.get(file).imports) if (edge.target && modules.has(edge.target)) targets.add(edge.target);
+  for (const target of modules.get(file).reexportAll) if (modules.has(target)) targets.add(target);
+  return targets;
+}
+
+/** 强连通分量里不止一个模块（或自引用）的环，Tarjan。每个环按文件名排序。 */
+export function findCycles(modules) {
+  const index = new Map();
+  const low = new Map();
+  const onStack = new Set();
+  const stack = [];
+  const cycles = [];
+  let counter = 0;
+  const visit = (file) => {
+    index.set(file, counter);
+    low.set(file, counter++);
+    stack.push(file);
+    onStack.add(file);
+    for (const dep of dependenciesOf(modules, file)) {
+      if (!index.has(dep)) {
+        visit(dep);
+        low.set(file, Math.min(low.get(file), low.get(dep)));
+      } else if (onStack.has(dep)) {
+        low.set(file, Math.min(low.get(file), index.get(dep)));
+      }
+    }
+    if (low.get(file) !== index.get(file)) return;
+    const component = [];
+    let top;
+    do {
+      top = stack.pop();
+      onStack.delete(top);
+      component.push(top);
+    } while (top !== file);
+    if (component.length > 1 || dependenciesOf(modules, file).has(file)) cycles.push(component.sort());
+  };
+  for (const file of [...modules.keys()].sort()) if (!index.has(file)) visit(file);
+  return cycles;
+}
+
+/** 从 entries 出发沿依赖边能走到的全部模块（含 entries 自己）。 */
+export function reachableFrom(modules, entries) {
+  const seen = new Set();
+  const queue = entries.filter((file) => modules.has(file));
+  while (queue.length) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    queue.push(...dependenciesOf(modules, file));
+  }
+  return seen;
+}
+
+/** 模块所属的区域：lib/node、lib/caps、其余按顶层目录；根目录文件为 root。 */
+export function areaOf(file) {
+  if (file.startsWith('lib/node/')) return 'lib/node';
+  if (file.startsWith('lib/caps/')) return 'lib/caps';
+  return file.includes('/') ? file.split('/')[0] : 'root';
+}
+
+/** 产品代码：排除测试与示例工程。 */
+export const isProduct = (file) => !file.startsWith('__tests__/') && !file.startsWith('fixtures/');

@@ -1,0 +1,80 @@
+// 架构规则本身的单测：用合成的小模块图证明每条规则真的抓得到违规、也不误伤合规写法。
+// 规则要是悄悄失效（扫描器改坏、表被误改），architecture.test.mjs 会继续全绿——这里负责兜住。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { parseModule } from './support/module-graph.mjs';
+import { danglingImports, layerViolations, browserViolations, orphanModules } from './support/architecture-rules.mjs';
+
+/** { 路径: 源码 } → 模块图。 */
+const graph = (files) => new Map(Object.entries(files).map(([file, source]) => [file, parseModule(file, source)]));
+
+test('悬空 import：指向不存在的文件才算，外部模块与登记过的例外不算', () => {
+  const modules = graph({
+    'lib/a.mjs': "import './missing.mjs'; import 'node:fs'; import './b.mjs'; import '/app/x.mjs';",
+    'lib/b.mjs': '',
+    'lib/device-imu/shim.js': "import config from './imu-config.js';",
+  });
+  assert.deepEqual(danglingImports(modules), ['lib/a.mjs -> ./missing.mjs']);
+});
+
+test('依赖方向：lib 不许依赖 lib/node，host 不许依赖 lib/node，产品代码不许依赖测试', () => {
+  const modules = graph({
+    'lib/a.mjs': "import './node/n.mjs'; import './caps/c.mjs';",
+    'lib/node/n.mjs': "import '../a.mjs';",
+    'lib/caps/c.mjs': "import '../a.mjs';",
+    'host/h.js': "import '/host/lib/node/n.mjs'; import '/host/lib/a.mjs';",
+    'bin/b.mjs': "import '../lib/node/n.mjs'; import '../lib/a.mjs';",
+    'lib/t.mjs': "import '../__tests__/t.test.mjs';",
+    '__tests__/t.test.mjs': "import '../lib/a.mjs'; import '../lib/node/n.mjs';",
+  });
+  assert.deepEqual(layerViolations(modules).sort(), [
+    'bin/b.mjs → lib/a.mjs',
+    'host/h.js → lib/node/n.mjs',
+    'lib/a.mjs → lib/node/n.mjs',
+    'lib/caps/c.mjs → lib/a.mjs',
+    'lib/t.mjs → __tests__/t.test.mjs',
+  ]);
+});
+
+test('依赖方向：没登记的新顶层目录要先登记', () => {
+  const found = layerViolations(graph({ 'tools/x.mjs': '' }));
+  assert.equal(found.length, 1);
+  assert.match(found[0], /tools\/x\.mjs：未登记的区域「tools」/);
+});
+
+test('浏览器侧：node: 内置、包名、Buffer、process 都不行；相对路径、绝对 URL、运行时提供的模块可以', () => {
+  const modules = graph({
+    'lib/a.mjs': "import fs from 'node:fs'; import pkg from 'left-pad'; import './b.mjs'; import '/app/x.mjs'; const b = Buffer.from([]); const e = process.env;",
+    'lib/b.mjs': 'const ok = new Uint8Array(1); export { ok };',
+    'lib/device-imu/shim.js': "import wx from 'wx'; import other from 'wx2'; wx.x();",
+    'lib/node/n.mjs': "import fs from 'node:fs'; Buffer.from([]);",
+  });
+  assert.deepEqual(browserViolations(modules).sort(), [
+    'lib/a.mjs：import left-pad',
+    'lib/a.mjs：import node:fs',
+    'lib/a.mjs：引用了 Node 全局 Buffer',
+    'lib/a.mjs：引用了 Node 全局 process',
+    'lib/device-imu/shim.js：import wx2',
+  ]);
+});
+
+test('浏览器侧：注释与字符串里提到 Buffer / process / node: 不算', () => {
+  const modules = graph({ 'lib/a.mjs': "// 见 process.env 与 node:fs\n/* Buffer */\nconst s = 'process.env Buffer node:fs'; export { s };" });
+  assert.deepEqual(browserViolations(modules), []);
+});
+
+test('孤儿模块：从 bin / 页面入口 / 登记入口都走不到的产品模块；测试与示例工程不算', () => {
+  const modules = graph({
+    'bin/cli.mjs': "import '../lib/node/used.mjs';",
+    'lib/node/used.mjs': "await import('../a.mjs');",
+    'lib/a.mjs': '',
+    'lib/orphan.mjs': "import './a.mjs';",
+    'host/page.js': "import '/host/lib/viaPage.mjs';",
+    'lib/viaPage.mjs': '',
+    'lib/node/scenario-hooks.mjs': '',
+    '__tests__/x.test.mjs': "import '../lib/orphan.mjs';",
+    'fixtures/app/x.mjs': '',
+  });
+  assert.deepEqual(orphanModules(modules, ['host/page.js']), ['lib/orphan.mjs']);
+});
