@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  diffPixels, createShotStore, formatReport, summarize,
+  diffPixels, createShotStore, formatReport, summarize, summaryReasons,
 } from '../lib/shots.mjs';
 
 // ── 夹具 ────────────────────────────────────────────────────────────────
@@ -438,6 +438,15 @@ test('formatReport 有失败时逐条列出变了/新增/未采/陈旧，结论�
   assert.match(text, /未采（1）：[\s\S]*logbook\/three\s+盘上还有 2026-07-31T00:00:00\.000Z 的基线/);
   assert.match(text, /陈旧（1）[\s\S]*set-report\/report\s+基线 s1 ≠ 本次 s2：基线指纹与本次源码不符/);
   assert.match(text, /结论：不通过（变了 1 · 新增 1 · 未采 1 · 陈旧 1）/);
+});
+
+test('summaryReasons：只列不为 0 的项，顺序固定；newNote 只跟在「新增」后面', () => {
+  const counts = (changed, added, missing, stale) => ({ changed, new: added, missing, stale });
+  assert.equal(summaryReasons(counts(1, 2, 3, 4)), '变了 1 · 新增 2 · 未采 3 · 陈旧 4');
+  assert.equal(summaryReasons(counts(0, 0, 3, 0)), '未采 3');
+  assert.equal(summaryReasons(counts(0, 0, 0, 0)), '');
+  assert.equal(summaryReasons(counts(1, 2, 0, 4), { newNote: '（x）' }), '变了 1 · 新增 2（x） · 陈旧 4');
+  assert.equal(summaryReasons(counts(1, 0, 0, 0), { newNote: '（x）' }), '变了 1', '没有新增就不带说明');
 });
 
 test('formatReport 对「本次一屏都没采」明说不通过，不让空结果假装全绿', () => {

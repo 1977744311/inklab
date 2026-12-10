@@ -276,3 +276,12 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 - 变异验证（三组，各由不同的常驻测试抓住）：`parseTraceRef` 自己的 7 个（不去留白、`null` 变 `'null'`、按最后一个 `#` 切、`#` 开头当没段落、没有 `#` 时不给 `segment`、段落只取一个字符、名字丢首字符）全部被 `imu-trace.test.mjs` 抓住；真浏览器里每个变异跑一次 `imu-library`——`parseTraceRef` 的 4 个（段落带着 `#`、名字带着 `#`、没有 `#` 时段落等于整串、不去留白）与宿主接线的 7 个（`loadProjectTrace` 与 `pickTrace` 各取错字段、`segment()` 丢段落、引用里的段落被忽略、选项里的段落被忽略、`load` 不解析引用、`pickTrace` 不解析引用）共 11 个全部被场景抓住。
 - 独立复审：只读复审在拷贝上跑了 `npm test`、`npm run lint`、`imu-library` 与 `smoke`，并手改 `parseTraceRef`（不拆 `#`）确认场景变红；未发现代码问题，指出三处文档表述——「逐字相同」与「多一次 `trim`」自相矛盾、对拍结果没标明是仓库外的一次性探针、变异验证的归属写得含混，另建议给有意的留白统一补一步场景断言（即第 10 步）——均已改正。
 - 验证：`npm test` 751 通过（净新增 1 个：搬进 `imu-trace.test.mjs` 的独立用例）、`npm run lint` 干净；`npm run e2e -- fixtures/cap-probe-app --no-video`：`aiui-017-conformance`、`asr-stream`、`imu-library` 通过，`multiplayer` 需带 `--players 2`（不带时在旧树上同样失败，带上后新旧两棵树都通过）。
+
+### B28 · 基线对比「为什么不通过」只写一次：`summaryReasons`（T-062）
+
+- 发现：B27 的克隆扫描里排在前面的一对：`lib/shots.mjs` 文本摘要的结论行与 `lib/node/e2e-evidence.mjs` 的 `judgeScenario` 各写了一遍「变了 N · 新增 N · 未采 N · 陈旧 N」（只列不为 0 的项），计数都出自同一个 `summarize()`；唯一的差别是 e2e 那份在「新增」后多带一句处理办法。`summarize` 再加一类状态时两处要手工同步。
+- 先补覆盖：`judgeScenario` 此前只有一句 `/基线/` 的正则断言，措辞、分隔符、顺序和「新增」后的提示都没人钉。先加了一个逐字断言的用例（四类齐全、只有新增、只有陈旧）：在旧代码上通过，再重构。
+- 做法：`lib/shots.mjs` 在 `summarize` 旁导出 `summaryReasons(s, { newNote = '' })`，`newNote` 接在「新增 N」后面；`formatReport` 的结论行与 `judgeScenario` 都改调它，两份各 4 行的旧写法已删；两处输出的原文逐字不变（e2e 的提示经 `newNote` 传入）。`shots.test.mjs` 为它加了单测（顺序、零项不列、`newNote` 只跟在「新增」后、没有新增就不带）。生产代码净 +4 行（新函数含说明比两份旧写法略长，换来的是只剩一处）。
+- 行为证据（仓库外的一次性对拍，不是常驻测试）：新旧两棵树对 `formatReport` 与 `judgeScenario` 在 162 种计数组合（变了/新增/未采/陈旧各 0–2 个，再加有无一致项）下的输出逐字对拍，全部相同。
+- 变异验证：`summaryReasons` 的 10 个（丢 `newNote`、两项换顺序、`变了`/`陈旧` 恰为 1 时不列、`未采` 取错计数、分隔符变了、说明接错位置、有说明时新增整项消失、结论行没有原因、shots 的结论误带 e2e 的说明）与 `judgeScenario` 侧的 4 个（不传说明、说明文案变了、原因丢了、条件反了）共 14 个全部被抓住。
+- 验证：`npm test` 753 通过（净新增 2 个：`judgeScenario` 的措辞与 `summaryReasons`）、`npm run lint` 干净。

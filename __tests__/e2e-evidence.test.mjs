@@ -138,6 +138,24 @@ test('场景结论：取证出岔子（截图报告失败 / 截图没取回）�
   assert.deepEqual(v.problems, ['截图报告失败：页面执行超时（60000ms）']);
 });
 
+test('场景结论里的基线问题逐项说清：变了/新增/未采/陈旧只列不为 0 的，新增后带处理办法', () => {
+  const shot = (name, status, stale = false) => ({ name, status, stale });
+  const judge = (baseline) => judgeScenario({
+    report: { ok: true, summary: '3 步全部通过' },
+    shotReport: { hasBaselines: true, baseline },
+    accepted: false,
+  }).problems;
+  assert.deepEqual(
+    judge([shot('a', 'changed'), shot('b', 'new'), shot('c', 'missing'), shot('d', 'match', true), shot('e', 'match')]),
+    ['截图基线不通过：变了 1 · 新增 1（有基线的工程冒出没基线的屏，先 --accept 收编） · 未采 1 · 陈旧 1'],
+  );
+  assert.deepEqual(
+    judge([shot('a', 'match'), shot('b', 'new'), shot('c', 'new')]),
+    ['截图基线不通过：新增 2（有基线的工程冒出没基线的屏，先 --accept 收编）'],
+  );
+  assert.deepEqual(judge([shot('a', 'match', true)]), ['截图基线不通过：陈旧 1']);
+});
+
 test('runner 取截图报告时不让页面把 dataUrl 塞进同一条响应', async () => {
   const runner = await readFile(new URL('../lib/node/e2e.mjs', import.meta.url), 'utf8');
   const evidence = await readFile(new URL('../lib/node/e2e-evidence.mjs', import.meta.url), 'utf8');
