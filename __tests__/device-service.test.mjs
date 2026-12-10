@@ -8,7 +8,9 @@ import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { adbBinary } from '../lib/node/adb.mjs';
-import { createDeviceService, createDeviceHandler, readDeviceConfig, loadDeviceScenarios, pngMetadata, MAX_DEVICE_RECORDING_BYTES } from '../lib/node/device-service.mjs';
+import { createDeviceHandler } from '../lib/node/device-http.mjs';
+import { loadDeviceScenarios } from '../lib/node/device-scenarios.mjs';
+import { createDeviceService, readDeviceConfig, pngMetadata, MAX_DEVICE_RECORDING_BYTES } from '../lib/node/device-service.mjs';
 import { parseDeviceArgs } from '../lib/node/device-e2e.mjs';
 import { nullDeviceLogs } from './support/device-logs.mjs';
 

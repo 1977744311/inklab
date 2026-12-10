@@ -20,7 +20,7 @@ export const BROWSER_AREAS = ['lib', 'lib/caps', 'host', 'scenarios'];
 /** 不经 import 边也「有人用」的模块，各写明怎么被用上的。 */
 export const EXTRA_ENTRIES = {
   'lib/device-imu/shim.js': '当文本读入，注入调试包（lib/node/imu-build.mjs）',
-  'lib/node/scenario-hooks.mjs': '由 device-service 用 module.register() 注册为 Node 加载器钩子',
+  'lib/node/scenario-hooks.mjs': '由 device-scenarios 用 module.register() 注册为 Node 加载器钩子',
 };
 
 /** 由 Ink 引擎 / 真机运行时（而非浏览器或 Node）提供的模块：允许出现在浏览器侧文件里。 */

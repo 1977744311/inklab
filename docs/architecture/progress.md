@@ -86,3 +86,10 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 - 防回归：ESLint 在 `lib/ host/ bin/ scenarios/` 里禁止 `'adb'`/`'ADB'` 字面量（含无插值的模板字符串，所以 `process.env['ADB']`、`Reflect.get(process.env, 'ADB')` 也进网）、`.ADB` 属性读取与 `{ ADB }` 解构，`adb.mjs` 自己除外（用纯运行时拼出来的键名仍可绕过：这是一张网，不是证明）；新增 `adb.test.mjs`（环境变量优先/空串回退/现读、列设备/shell/screencap 的 argv 与原始字节、单设备选择）与 `device-wifi.test.mjs` 的 `readyDevices`、启用时重连两条（此前 `enable()` 里的无线重连没有任何用例）。
 - 行为不变的证据：对原仓库与新工作树各跑 8 种设备状态（无设备/一台/两台/未授权/USB+Wi-Fi 同一台/USB+Wi-Fi 不同台/记着地址能重连/记着地址连不上）下的 `inklab-device info`（假 `adb` 脚本），退出码、stdout、stderr 与 adb 调用序列逐字相同；21 个变异（环境变量不读/导入时定死、argv 丢 `-s`/`-p`/`-l`、不滤 `*` 行、单设备误选、`readyDevices` 不滤状态/不并入/重连误判、`enable()` 绕过重连……）全部被测试抓住（其中「wifi 里写死 `adb`」与「`enable()` 不重连」原先会存活，补了用例）。
 - 验证：`npm test`、`npm run lint` 全绿（本批不涉及 `host/`、`serve*`、`e2e*`，不需要 e2e smoke）。
+
+### B09 · device-service.mjs 拆出 HTTP 面、场景、OCR（T-021）
+
+- 拆分依据：`device-service.mjs`（806 行）里有三块不碰会话状态、变化原因各不相同的代码——`/api/device/*` 的 HTTP 面（入口校验、令牌、路由表、录像上传收件）、场景装载与对照页、Vision OCR——和一个共享同一份可变会话状态的会话编排（lease/operation/serial/pushState/imu）。前者拆出，后者留着（D-005：再拆只是把状态读写搬进参数）。
+- 新增 `lib/node/device-http.mjs`（`createDeviceHandler`；录像上传收件 `readRecordingBody` 是模块内函数）、`device-scenarios.mjs`（`loadDeviceScenarios`、`loadSimulatorScenarios`、`writeCompareReport`、`/app/` 引入映射的加载器钩子注册）、`device-ocr.mjs`（`createVisionOcr`，与 `device-ocr.swift` 同处）。`device-service.mjs` 806 → 567 行，只保留会话编排、命令/截图/录像落盘、`requestError`/`recordingType`/`MAX_DEVICE_RECORDING_BYTES`（HTTP 面按 `statusCode` 回响应、按同一份类型表预检）。`serve.mjs` 与测试改指新模块，没有 re-export 垫片；顺手把场景装载里「动态 import 一个已静态导入的 `node:fs/promises`」改成静态。
+- 行为不变的证据：拆之前先在原代码上立基线并全绿——新增 `device-http.test.mjs`（入口校验、令牌分级、GET/POST 路由表只转认得的字段、请求体 256 KiB 上限、错误码映射、405/404）、`device-ocr.test.mjs`（此前零覆盖：非 macOS、只编译一次、编译失败不重试、读图失败降级）、`device-scenarios.test.mjs`（真机场景 JSON 校验/排序/去重、模拟器场景装载边界与对照页转义/基线优先，原有两条从 `device-real.test.mjs` 搬来）；拆后同一批用例不改断言全绿；42 个变异（路由转发多转字段、令牌/Host/Origin 校验去掉、状态码映射、OCR 重复编译、场景校验与排序、对照页优先级与转义……）全部被抓住；真实 `serve` 下 `/api/device/status`、令牌拒绝、`/api/device/scenarios`（用 `fixtures/cap-probe-app`）新旧输出逐字相同；e2e smoke 通过。
+- 验证：`npm test`、`npm run lint` 全绿。

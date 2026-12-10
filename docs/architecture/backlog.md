@@ -25,7 +25,7 @@
 | T-018 | 命令行解析有 5 套手写循环；`--allow-external`/`--players`/`--scenario`/`--runtime`/`--llm` 语义复制粘贴 | `rg -n "function parse(E2e\|Matrix\|Device)?Args" lib` | H | M | todo |
 | T-019 | 宿主 UI 重复：主题应用（`prefs.js` vs `device.js`）、`$` 取元素 4 份 | `rg -n "const \$ =" host` | L | L | todo |
 | T-020 | `serve.mjs` 696 行混了静态服务策略、热重载批处理、LLM 配置合并+转发、运行时注册表、设备路由接线；多个纯函数只为单测而导出 | 见 map.md「大模块」 | H | M | done（B07：拆出 `serve-static`/`serve-llm`/`serve-watch`，`serve.mjs` 只剩装配与入口校验；运行时注册表 `loadRuntimeRegistry` 是 serve 独用，留在原处） |
-| T-021 | `device-service.mjs` 839 行：HTTP 路由层、OCR 编译、对照报告、ADB 设备枚举、会话编排同居一文件 | 同上 | H | M | todo |
+| T-021 | `device-service.mjs` 839 行：HTTP 路由层、OCR 编译、对照报告、ADB 设备枚举、会话编排同居一文件 | 同上 | H | M | done（B08 收走 ADB 枚举；B09 拆出 HTTP 面 `device-http`、场景与对照页 `device-scenarios`、OCR `device-ocr`，余 567 行是同一份会话状态上的操作，见 D-005） |
 | T-022 | `e2e.mjs` 882 行：参数、LLM 场景计划/录像、产物落盘、编排混在一起 | 同上 | M | M | todo |
 | T-023 | `fetch-engine.mjs` 兼 CLI、站点发现编排、下载同步、清单写入；`engine-update` 为取一个函数动态 import 整个 CLI 模块 | 同上 | M | M | todo |
 | T-024 | `device-e2e.onlySerial` 与 `device-service.enable` 各写一遍「只有一副眼镜就自动选」「无线重连」 | `rg -n "soleDeviceSerial\|reconnectRemembered"` | M | M | done（B08：`readyDevices` 一份；`adb.mjs` 收走列设备与单设备选择） |
@@ -66,6 +66,7 @@
 
 | ID | 事项 | 理由 |
 | --- | --- | --- |
+| D-005 | 继续拆 `createDeviceService` 闭包（推送管线、场景运行、录像落盘各成模块） | 它们共享同一份可变会话状态（lease/operation/serial/pushState/imu/logs）：拆出去要么传一串 getter/setter，要么模块间共享可变对象，复杂度只是搬家。无状态的部分（HTTP 面、OCR、场景装载、对照页）已在 B09 拆出 |
 | D-004 | 把「只在本模块内使用、没人 import」的 62 个导出逐个去掉 `export` | 纯形式收窄：对内零收益，对 `./lib/*` 通配出口的未知下游有风险；规则只拦「没人用」，不拦「多导出」 |
 | D-001 | 合并 `media`/`llm`/`bluetooth` 三套 `failNext` | 三者故障种类与语义各不相同，合并会模糊「真机会出的毛病」的差别 |
 | D-002 | 合并 `STEP_KINDS` 与 `DEVICE_STEP_KINDS` | 模拟器步骤与真机步骤是两套能力集，合并是为形式统一而合并语义不同的概念 |
