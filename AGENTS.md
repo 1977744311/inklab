@@ -12,7 +12,7 @@
 - [`docs/runtime-notes.md`](docs/runtime-notes.md) — **Read before** editing `host/`, `lib/driver.mjs`, `lib/caps/`, or scenario scripts: documents rAF frame pumping in hidden/headless tabs, why `syncFocus` stays off, `dispatchInput` WASM memory safety, 700 ms key dedup vs 1.2 s page-show cooldown, sampling-only `onLoad` logs, lazy `Dropping Ink instance` mutex panics, and `stream: true` LLM requests.
 - [`docs/guide.md`](docs/guide.md) — **Read when** changing workbench UI controls, the `window.__inklab` automation surface, capability fakes, LLM modes (`off`/`live`/`record`/`replay`), screenshot diffing, or `npm run engine` discovery and lock rules.
 - [`docs/device.md`](docs/device.md) — **Read when** working on `--device`, `bin/inklab-device.mjs`, `lib/node/adb.mjs`, `lib/node/device-*.mjs`, ADB H.264 mirror streaming, or the `inklab.device.json` control-script contract.
-- [`docs/architecture/`](docs/architecture/map.md) — **Read before** adding a module area, moving code across `bin`/`lib`/`host`, or introducing a second way to do something that already has a canonical implementation: layer map, task pool (`backlog.md`), decisions (`adr/`). The dependency-direction rules live in `__tests__/support/architecture-rules.mjs`.
+- [`docs/architecture/`](docs/architecture/map.md) — **Read before** adding a module area, moving code across `bin`/`lib`/`host`, introducing a second way to do something that already has a canonical implementation, or adding a name two sides must agree on (route, event, env var, protocol message; the decision rule is `adr/0004`): layer map, task pool (`backlog.md`), decisions (`adr/`). The dependency-direction rules live in `__tests__/support/architecture-rules.mjs`.
 
 ## Verification
 
