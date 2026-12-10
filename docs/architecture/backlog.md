@@ -24,7 +24,7 @@
 | T-017 | 工作台 URL 参数名/规范化/构造分散：宿主各处 `URLSearchParams`、`e2e.buildPageUrl`、`workbench-modes.js` 的转发白名单（已与实际读取方漂移） | `rg -n "searchParams\|URLSearchParams" host lib` | H | M | todo |
 | T-018 | 命令行解析有 5 套手写循环；`--allow-external`/`--players`/`--scenario`/`--runtime`/`--llm` 语义复制粘贴 | `rg -n "function parse(E2e\|Matrix\|Device)?Args" lib` | H | M | todo |
 | T-019 | 宿主 UI 重复：主题应用（`prefs.js` vs `device.js`）、`$` 取元素 4 份 | `rg -n "const \$ =" host` | L | L | todo |
-| T-020 | `serve.mjs` 696 行混了静态服务策略、热重载批处理、LLM 配置合并+转发、运行时注册表、设备路由接线；多个纯函数只为单测而导出 | 见 map.md「大模块」 | H | M | todo |
+| T-020 | `serve.mjs` 696 行混了静态服务策略、热重载批处理、LLM 配置合并+转发、运行时注册表、设备路由接线；多个纯函数只为单测而导出 | 见 map.md「大模块」 | H | M | done（B07：拆出 `serve-static`/`serve-llm`/`serve-watch`，`serve.mjs` 只剩装配与入口校验；运行时注册表 `loadRuntimeRegistry` 是 serve 独用，留在原处） |
 | T-021 | `device-service.mjs` 839 行：HTTP 路由层、OCR 编译、对照报告、ADB 设备枚举、会话编排同居一文件 | 同上 | H | M | todo |
 | T-022 | `e2e.mjs` 882 行：参数、LLM 场景计划/录像、产物落盘、编排混在一起 | 同上 | M | M | todo |
 | T-023 | `fetch-engine.mjs` 兼 CLI、站点发现编排、下载同步、清单写入；`engine-update` 为取一个函数动态 import 整个 CLI 模块 | 同上 | M | M | todo |

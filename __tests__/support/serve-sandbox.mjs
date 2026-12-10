@@ -34,6 +34,7 @@ export async function createServeSandbox({ copy = ['lib'], cached = ['stub'] } =
     await writeFile(join(engineDir, 'runtimes', id, 'ink-glue.js'), '// stub');
     await writeFile(join(engineDir, 'runtimes', id, 'engine.wasm'), 'stub');
   }
+  const previousEngineDir = process.env.INKLAB_ENGINE_DIR;
   process.env.INKLAB_ENGINE_DIR = engineDir;
 
   const appDir = join(scratch, 'app');
@@ -50,7 +51,11 @@ export async function createServeSandbox({ copy = ['lib'], cached = ['stub'] } =
     writeLock: (rows) => writeFile(join(tool, 'runtimes.lock.json'), JSON.stringify(rows)),
     /** 写 llm.local.json（每次起服务时才读）。 */
     writeLlmConfig: (config) => writeFile(join(tool, 'llm.local.json'), JSON.stringify(config)),
-    cleanup: () => rm(scratch, { recursive: true, force: true }),
+    async cleanup() {
+      if (previousEngineDir === undefined) delete process.env.INKLAB_ENGINE_DIR;
+      else process.env.INKLAB_ENGINE_DIR = previousEngineDir;
+      await rm(scratch, { recursive: true, force: true });
+    },
   };
   await sandbox.writeLock(cached.map((id) => laneRow(id)));
   sandbox.serve = await import(pathToFileURL(join(tool, 'lib/node/serve.mjs')).href);

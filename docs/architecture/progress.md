@@ -20,7 +20,7 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 不做：过度抽象、无收益的目录搬迁、为少几行牺牲可读性、把语义不同的概念合并。
 不变量：基线指纹输入（`lib/stamp.mjs`）、录像键归一化（`lib/caps/llm.mjs`、`CASSETTE_VERSION`）、文档里的 CLI 标志与退出码、`window.__inklab` 自动化面、`inklab.device.json` 契约、npm 包内容。
 
-验证口径：每批 `npm test` + `npm run lint` 全绿；改到 `host/`、`lib/caps/`、`lib/driver.mjs`、`lib/node/serve.mjs`、`lib/node/e2e*.mjs` 的批次另跑 `npm run e2e -- fixtures/cap-probe-app --scenario smoke`（`.engine/` 可用时）。
+验证口径：每批 `npm test` + `npm run lint` 全绿；改到 `host/`、`lib/caps/`、`lib/driver.mjs`、`lib/node/serve*.mjs`、`lib/node/e2e*.mjs` 的批次另跑 `npm run e2e -- fixtures/cap-probe-app --scenario smoke`（`.engine/` 可用时）。
 
 ## 基线（起点）
 
@@ -70,3 +70,11 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 - 新增 `__tests__/support/serve-sandbox.mjs`（复制 lib/host/scenarios 到临时目录、配清单/引擎缓存/`llm.local.json`、从副本 import serve），`serve-runtimes` 与 `serve-security` 的重复搭建迁过来删掉。
 - 新增三份基线测试，**先在未改动的代码上全绿**：`serve-manifest`（manifest 字段与口径、`createInkLabServer` 返回值、对照工程与应用配置透传、运行时字段脱敏、路由表与页面选择）、`serve-llm`（本地档/环境变量/密钥文件优先级、requestDefaults 补缺、流式回传、503/502、启动期提醒）、`serve-watch`（hello/change 事件形状、忽略表接进 watcher、保存即推送回调、断线与关服务收尾；断言只认「文件出现/未出现」，不数批次）。
 - 验证：`npm test` 629 通过、`npm run lint` 干净；`serve-watch` 连跑三次稳定。
+
+### B07 · serve.mjs 拆出三块，只剩装配与入口校验（T-020）
+
+- 拆分依据：服务里每个关注点都散在文件的 4–5 处（顶层纯函数 / `createInkLabServer` 里的配置块 / 路由块 / manifest 块 / `close()`），改一个关注点要在 667 行里到处翻；三块各自拥有明确的变化原因。
+- 新增 `lib/node/serve-watch.mjs`（`createChangeBatcher`、忽略表、`createHotReload`：fs.watch + SSE 客户端 + 心跳 + 收尾，`onChange` 回调留给「保存即推送」）、`serve-llm.mjs`（配置合并/密钥文件/启动期提醒 + `createLlmProxy` 的 `manifest(port)`/`summary`/`handle(req,res)` + Origin 白名单与 CORS）、`serve-static.mjs`（前缀表 `serveFiles`、`safeJoin`、MIME、`lib/node/` 不下发、`deny`/`sendJson`/`sendHostPage`）。
+- `serve.mjs` 667 → 325 行：参数解析、Host/跨站入口校验、manifest 装配、运行时注册表（serve 独用，留原处）、`createInkLabServer`、`main`。顶层纯函数的单测随模块搬到 `serve-watch.test.mjs`（攒批、忽略表）与 `serve-llm.test.mjs`（环境口、合并、补缺、Origin）；不留任何 re-export 垫片。
+- 行为不变的证据：B06 基线测试在拆分前后同样全绿；28 个变异（忽略表断线、Origin 白名单、requestDefaults、lib/node 不下发、/engine 旧入口、safeJoin、关服务不收尾客户端/watcher……）全部被测试抓住，其中三处「关服务漏收尾」原先只会让测试挂住，现在由 `serve-watch` 的关服务用例按断言失败（关闭后不得再有热重载动静）；e2e smoke 与 CLI `inklab` 手动起服务（`/`、`/api/manifest`、`/api/watch`、`/host/lib/node/*` 404）均正常。
+- 文档同步：AGENTS.md / 本文件的验证口径里 `serve.mjs` 改写成 `serve*.mjs`。

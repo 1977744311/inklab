@@ -1,102 +1,18 @@
-// 宿主层的纯逻辑：热重载的变化攒批 + 场景脚本。零浏览器、零网络、零真实等待。
+// serve 的纯逻辑（命令行参数、e2e 资产分拣、路径与 Host 校验）与内置场景。零浏览器、零网络、零真实等待。
+// 热重载的攒批与忽略表在 serve-watch.test.mjs，LLM 配置与 Origin 白名单在 serve-llm.test.mjs，
+// 这些模块接进 HTTP 之后的样子在 serve-{manifest,llm,watch,security}.test.mjs。
 //
 // 宿主页面本身（canvas/引擎/DOM）只能在真浏览器里验，那部分的证据在 docs/runtime-notes.md 与汇报里；
-// 这里钉住的是两件「写歪了不会当场报错」的事：
-//   1. 一次保存推一次重载（去抖没生效的话现象是引擎被连续重启，很难在页面上看出来）；
-//   2. 场景脚本的步骤形状与断言口径（步骤写错了 driver 会当成失败，但失败原因得指得准）。
+// 场景脚本的步骤形状与断言口径钉在这里：步骤写错了 driver 会当成失败，但失败原因得指得准。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  createChangeBatcher, WATCH_DEBOUNCE_MS, parseArgs, safeJoin, isLoopbackHost, allowedLlmOrigin,
-  shouldIgnoreWatchPath, partitionAppFiles, llmEnvConfig, mergeLlmConfig, fillRequestDefaults,
-} from '../lib/node/serve.mjs';
+import { parseArgs, isLoopbackHost, partitionAppFiles } from '../lib/node/serve.mjs';
+import { safeJoin } from '../lib/node/serve-static.mjs';
 import { createDriver } from '../lib/driver.mjs';
 import { SCENARIOS } from '../scenarios/index.mjs';
 
-// ── 假钟：把 setTimeout 变成「手动拨表」 ────────────────────────────────
-
-function fakeClock() {
-  let now = 0;
-  let seq = 0;
-  const timers = new Map();
-  return {
-    now: () => now,
-    setTimeout: (fn, ms) => { seq += 1; timers.set(seq, { at: now + Number(ms || 0), fn }); return seq; },
-    clearTimeout: (h) => { timers.delete(h); },
-    /** 拨表 ms 毫秒，按到点顺序触发。 */
-    tick(ms) {
-      const target = now + ms;
-      for (;;) {
-        const due = [...timers.entries()].filter(([, t]) => t.at <= target).sort((a, b) => a[1].at - b[1].at)[0];
-        if (!due) break;
-        const [handle, timer] = due;
-        timers.delete(handle);
-        now = timer.at;
-        timer.fn();
-      }
-      now = target;
-    },
-    pending: () => timers.size,
-  };
-}
-
-// ── 热重载：变化攒批 ────────────────────────────────────────────────────
-
-test('一次保存的一串 fs 事件只推一次重载', () => {
-  const clock = fakeClock();
-  const flushes = [];
-  const batcher = createChangeBatcher({
-    onFlush: (paths) => flushes.push(paths),
-    setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, now: clock.now,
-  });
-
-  // 编辑器一次保存常发好几条（rename + change，原子替换更多）
-  batcher.push('app.wxss');
-  clock.tick(20);
-  batcher.push('app.wxss');
-  clock.tick(20);
-  batcher.push('pages/home/index.ink');
-  assert.equal(flushes.length, 0, '安静期没过完不该推');
-
-  clock.tick(WATCH_DEBOUNCE_MS);
-  assert.equal(flushes.length, 1, '一串事件只推一批');
-  assert.deepEqual(flushes[0].sort(), ['app.wxss', 'pages/home/index.ink'], '同一文件去重，不同文件都带上');
-});
-
-test('持续写盘不会把 flush 无限期顶掉（maxWait 兜底）', () => {
-  const clock = fakeClock();
-  const flushes = [];
-  const batcher = createChangeBatcher({
-    onFlush: (paths) => flushes.push(paths),
-    delayMs: 200, maxWaitMs: 500,
-    setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, now: clock.now,
-  });
-
-  // 每 100ms 来一条：trailing 去抖单独用会永远等不到安静期
-  for (let i = 0; i < 10; i += 1) { batcher.push(`f${i}.js`); clock.tick(100); }
-  assert.ok(flushes.length >= 1, '到了 maxWait 必须推一次，不能一直攒着');
-  assert.ok(flushes[0].length >= 4, `第一批应当把攒下的都带上，实际 ${flushes[0].length} 个`);
-});
-
-test('攒批期间没有事件就不推，stop 之后也不会再推', () => {
-  const clock = fakeClock();
-  const flushes = [];
-  const batcher = createChangeBatcher({
-    onFlush: (paths) => flushes.push(paths),
-    setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, now: clock.now,
-  });
-  clock.tick(5000);
-  assert.equal(flushes.length, 0);
-
-  batcher.push('a.js');
-  batcher.stop();
-  clock.tick(5000);
-  assert.equal(flushes.length, 0, 'stop 之后那批就该丢掉（关服务时不该再回调）');
-  assert.equal(clock.pending(), 0, '定时器要清干净，别留野表');
-});
-
-// ── serve.mjs 的其它纯逻辑 ──────────────────────────────────────────────
+// ── serve 的纯逻辑 ──────────────────────────────────────────────────────
 
 test('命令行参数：端口与 --open', () => {
   assert.deepEqual(parseArgs(['apps/x', '--port', '9001', '--open', '--compare-with', 'dist/x.aix']), {
@@ -133,36 +49,6 @@ test('isLoopbackHost 只认回环名，前缀/后缀花样一律拒', () => {
   }
 });
 
-test('allowedLlmOrigin：同端口的 127.0.0.1 / localhost 才算宿主页面自己', () => {
-  assert.equal(allowedLlmOrigin('http://127.0.0.1:8788', 'localhost:8788'), true);
-  assert.equal(allowedLlmOrigin('http://localhost:8788', 'localhost:8788'), true);
-  assert.equal(allowedLlmOrigin('http://127.0.0.1', 'localhost'), true, '80 端口的 Host 没有端口号');
-  for (const bad of [
-    'http://127.0.0.1:8789', 'https://127.0.0.1:8788', 'http://evil.example:8788',
-    'http://localhost.evil.example:8788', 'http://127.0.0.1', 'null', '',
-  ]) {
-    assert.equal(allowedLlmOrigin(bad, 'localhost:8788'), false, bad);
-  }
-});
-
-
-// ── watch 忽略规则与 e2e 资产分拣 ───────────────────────────────────────
-
-test('watch 忽略：编辑器临时文件与 e2e 产物不触发重载，e2e/scenarios 例外', () => {
-  // 编辑器临时物
-  assert.equal(shouldIgnoreWatchPath('.git/index'), true);
-  assert.equal(shouldIgnoreWatchPath('pages/home/index.ink.swp'), true);
-  assert.equal(shouldIgnoreWatchPath('app.js~'), true);
-  // 正常源码要触发
-  assert.equal(shouldIgnoreWatchPath('pages/home/index.ink'), false);
-  assert.equal(shouldIgnoreWatchPath('app.js'), false);
-  // e2e 的读写物不触发：跑测写报告/基线若触发整包重载，等于自己打断自己
-  assert.equal(shouldIgnoreWatchPath('e2e/baselines/onboarding-goal/x.png'), true);
-  assert.equal(shouldIgnoreWatchPath('e2e/report/last-run.json'), true);
-  assert.equal(shouldIgnoreWatchPath('e2e/cassettes/default.json'), true);
-  // 但改场景脚本要触发（宿主重载时会重新 import 场景清单）
-  assert.equal(shouldIgnoreWatchPath('e2e/scenarios/onboarding-goal.mjs'), false);
-});
 
 test('e2e 资产分拣：场景只认顶层 .mjs（测试文件不算），且不进 bundle', () => {
   const parts = partitionAppFiles([
@@ -185,47 +71,6 @@ test('e2e 资产分拣：场景只认顶层 .mjs（测试文件不算），且�
   // e2e 整个目录都不该出现在引擎 bundle 里
   assert.ok(parts.manifest.every((p) => !p.startsWith('e2e/')), 'e2e/ 不能进 bundle');
   assert.ok(parts.manifest.includes('app.json'));
-});
-
-test('LLM 环境配置：只透传 INKLAB_LLM_* 变量，空串等同没设', () => {
-  assert.deepEqual(llmEnvConfig({}), { endpoint: null, model: null, apiKey: null, apiKeyFile: null });
-  assert.deepEqual(llmEnvConfig({
-    INKLAB_LLM_ENDPOINT: ' https://x.example/v1/chat/completions ',
-    INKLAB_LLM_MODEL: 'gpt-x',
-    INKLAB_LLM_API_KEY: '',
-    INKLAB_LLM_API_KEY_FILE: '/keys/k',
-    OTHER: 'leak-me-not',
-  }), { endpoint: 'https://x.example/v1/chat/completions', model: 'gpt-x', apiKey: null, apiKeyFile: '/keys/k' });
-});
-
-test('LLM 配置合并：环境变量压过本地档，requestDefaults 只来自本地档', () => {
-  const merged = mergeLlmConfig(
-    { endpoint: null, model: 'env-model', apiKey: null, apiKeyFile: null },
-    {
-      endpoint: 'http://127.0.0.1:8317/v1/chat/completions', model: 'file-model',
-      apiKeyFile: '/outside/key', requestDefaults: { enable_thinking: false },
-    },
-  );
-  assert.deepEqual(merged, {
-    endpoint: 'http://127.0.0.1:8317/v1/chat/completions',
-    model: 'env-model',           // 环境变量优先
-    apiKey: null,                 // 密钥本体谁都没给——由 serve 按 apiKeyFile 现读
-    apiKeyFile: '/outside/key',
-    requestDefaults: { enable_thinking: false },
-  });
-  assert.deepEqual(mergeLlmConfig({}, {}), {
-    endpoint: null, model: null, apiKey: null, apiKeyFile: null, requestDefaults: null,
-  });
-  assert.equal(mergeLlmConfig({}, { requestDefaults: {} }).requestDefaults, null, '空对象等同没配');
-});
-
-test('requestDefaults 只补缺失字段：引擎显式写的字段绝不覆盖，非 JSON 原样放行', () => {
-  const body = JSON.stringify({ model: 'm', stream: true, messages: [] });
-  const out = JSON.parse(fillRequestDefaults(body, { enable_thinking: false, stream: false }));
-  assert.equal(out.enable_thinking, false, '缺失字段补上');
-  assert.equal(out.stream, true, '引擎写了 stream:true，绝不被 defaults 覆盖');
-  assert.equal(fillRequestDefaults('not-json', { a: 1 }), 'not-json', '解不出 JSON 原样转发');
-  assert.equal(fillRequestDefaults(body, null), body, '没配 defaults 一字不动');
 });
 
 // ── 内置场景（通用冒烟；应用专属场景的测试在各工程 e2e/__tests__/ 下） ────

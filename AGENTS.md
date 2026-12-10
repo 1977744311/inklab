@@ -17,4 +17,4 @@
 ## Verification
 
 - Run `npm test` and `npm run lint` after code changes (requires no engine binary, browser, or external network).
-- For runtime integration changes (`host/`, `lib/caps/`, `lib/driver.mjs`, `lib/node/serve.mjs`, `lib/node/e2e*.mjs`), also run a browser scenario such as `npm run e2e -- fixtures/cap-probe-app --scenario smoke` when `.engine/` is populated.
+- For runtime integration changes (`host/`, `lib/caps/`, `lib/driver.mjs`, `lib/node/serve*.mjs`, `lib/node/e2e*.mjs`), also run a browser scenario such as `npm run e2e -- fixtures/cap-probe-app --scenario smoke` when `.engine/` is populated.

@@ -39,7 +39,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | 能力模拟 | `lib/caps/*`、`lib/driver.mjs`、`lib/imu-trace.mjs`、`lib/head-pose.mjs`、`lib/sensor-trace.mjs` | 引擎方法/事件表在 `caps/contract.mjs`；轨迹文件格式在 `imu-trace.mjs`；输入校验与按键时序在 `driver.mjs` |
 | 截图基线与证据 | `lib/shots.mjs`、`lib/stamp.mjs`、`lib/evidence.mjs`、`lib/frame-hash.mjs`、`lib/lighting.mjs`、`lib/recording.mjs` | 指纹输入只在 `stamp.mjs`（兼容面）；像素比对与基线仓库在 `shots.mjs` |
 | 工程来源 | `lib/bundle.mjs`、`lib/aix.mjs`、`lib/node/project-source.mjs` | 哪些文件进引擎包：`bundle.mjs` |
-| 工作台服务 | `lib/node/serve.mjs`、`lib/node/app-config.mjs`、`lib/multiplayer.mjs` | 路由与入口校验在 `serve.mjs`；`inklab.config.json` 校验在 `app-config.mjs` |
+| 工作台服务 | `lib/node/serve.mjs`、`serve-static.mjs`、`serve-llm.mjs`、`serve-watch.mjs`、`app-config.mjs`、`lib/multiplayer.mjs` | 装配、入口校验（Host/跨站）、manifest 在 `serve.mjs`；文件路由表与路径安全在 `serve-static.mjs`；LLM 配置与转发在 `serve-llm.mjs`；热重载（攒批、忽略表、SSE）在 `serve-watch.mjs`；`inklab.config.json` 校验在 `app-config.mjs` |
 | e2e 跑测 | `lib/node/e2e.mjs`、`e2e-browser.mjs`、`matrix.mjs`、`cli-meta.mjs` | 报告 `last-run.json` 形状在 `e2e.mjs`（matrix 读它）；用法文本在 `cli-meta.mjs` |
 | 引擎管理 | `lib/runtime-lock.mjs`、`lib/node/{paths,engine-store,engine-discovery,engine-update,engine-version,fetch-engine,npm-engine,download}.mjs` | lane 归一化/通道别名/版本比较与 lane 文件名（`LANE_FILES`）在 `runtime-lock.mjs`；本机状态的位置在 `paths.mjs`；清单读写与 lane 的盘上布局在 `engine-store.mjs`；清单只由 `fetch-engine.mjs` 写 |
 | 真机（ADB） | `lib/node/device-*.mjs`、`ws-lite.mjs`、`imu-build.mjs`、`scenario-hooks.mjs`、`lib/device-imu/shim.js`；宿主 `host/device*.js`、`host/head-pad.js` | 会话编排在 `device-service.mjs`；手势按键表在 `device-input.mjs`；锁在 `device-lock.mjs` |
@@ -51,10 +51,11 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | --- | --- | --- |
 | `<app>/inklab.config.json` | `lib/node/app-config.mjs`（经 `/api/manifest` 下发给宿主） | `allowExternal`、`runtime`、`sensorProfile`、`device{}` |
 | `<app>/inklab.device.json` | `lib/node/device-service.mjs` | 真机控制脚本契约（兼容面） |
-| `llm.local.json`（仓库根，git 忽略） | `paths.mjs` 的 `LLM_LOCAL_CONFIG_PATH`；读取只在 `serve.mjs` | 环境变量优先 |
+| `llm.local.json`（仓库根，git 忽略） | `paths.mjs` 的 `LLM_LOCAL_CONFIG_PATH`；读取只在 `serve-llm.mjs` | 环境变量优先 |
 | `runtimes.lock.json`（仓库根，git 忽略） | 路径 `paths.mjs` 的 `RUNTIMES_LOCK_PATH`；读写 `engine-store.mjs`（写只有 `fetch-engine.mjs`） | |
 | `.engine/`（`INKLAB_ENGINE_DIR` 可改） | `paths.mjs` 的 `engineCacheDirectory()`；lane 目录与文件名 `engine-store.mjs`、`LANE_FILES` | 宿主按 `/runtimes/<id>/<LANE_FILES 的名字>` 取 |
-| `INKLAB_RUNTIME`、`INKLAB_APP_ID`、`INKLAB_LLM_{ENDPOINT,MODEL,API_KEY,API_KEY_FILE}` | `serve.mjs` | |
+| `INKLAB_RUNTIME`、`INKLAB_APP_ID` | `serve.mjs` | |
+| `INKLAB_LLM_{ENDPOINT,MODEL,API_KEY,API_KEY_FILE}` | `serve-llm.mjs` | |
 | `INKLAB_CHROME` | `e2e-browser.mjs` | |
 | `INKLAB_NO_UPDATE`、`INKLAB_UPDATE`、`INKLAB_NPM_REGISTRY` | `engine-update.mjs`、`npm-engine.mjs`、`matrix.mjs` | |
 | `ADB`、`FFMPEG`、`AIUI` | `device-*.mjs`（ADB 读 11 次）→ T-012 | |
@@ -85,10 +86,9 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 
 | 文件 | 行数 | 关注点 |
 | --- | --- | --- |
-| `lib/node/e2e.mjs` | 882 | 参数；LLM 场景计划与录像；页面 URL；网络账面；判定；产物落盘；跑测编排 → T-022 |
+| `lib/node/e2e.mjs` | 873 | 参数；LLM 场景计划与录像；页面 URL；网络账面；判定；产物落盘；跑测编排 → T-022 |
 | `lib/node/device-service.mjs` | 839 | 会话/锁；推包；命令；截图与 PNG；OCR；对照报告；录像落盘；IMU WebSocket；HTTP 路由 → T-021 |
-| `lib/node/serve.mjs` | 696 | 静态服务策略；热重载批处理；LLM 配置与转发；运行时注册表；设备路由接线 → T-020 |
-| `lib/node/fetch-engine.mjs` | 475 | CLI；站点/npm 发现；下载同步；清单写入；列表输出 → T-023 |
+| `lib/node/fetch-engine.mjs` | 439 | CLI；站点/npm 发现；下载同步；清单写入；列表输出 → T-023 |
 | `host/inklab/console.js` | 544 | 控制台装配：外观/相机/蓝牙/传感器/IMU/电池 → T-027 |
 
 ## 9. 现有的机器约束
@@ -99,6 +99,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `architecture-rules.test.mjs`、`module-graph.test.mjs` | 上面规则与 AST 扫描器本身的自测（合成小图） |
 | `local-state.test.mjs`、`package.test.mjs` | 本机状态不入库、不进 npm 包；`paths.mjs` 里定义的每一处本机状态都被 `.gitignore` 挡住 |
 | `engine-store.test.mjs` | 清单读写、lane 目录不得越出缓存根、lane 文件缺失/哈希不符的报告 |
+| `serve-{manifest,llm,watch,security,runtimes}.test.mjs`（共用 `support/serve-sandbox.mjs`） | serve 层的行为：manifest 字段与路由表、LLM 配置到转发、热重载接线、入口校验、默认运行时选择 |
 | ESLint `no-restricted-syntax`（`eslint.config.mjs`） | `runtimes.lock.json`、`llm.local.json`、lane 文件名的字面量只许出现在定义它们的模块（新增这类约束加在同一条规则里） |
 
 仍由 ESLint 兜底的另一半：浏览器侧文件不给 Node 全局（`no-undef` 抓 `process`/`Buffer`，见 `eslint.config.mjs`）。

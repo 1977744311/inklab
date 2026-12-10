@@ -1,13 +1,69 @@
-// LLM 配置与转发的接线：环境变量 > llm.local.json（密钥可来自仓库外的密钥文件），
-// 页面拿到的 manifest.llm，以及 /llm/chat/completions 对上游的请求体补全与流式回传。
-// 纯函数部分（配置合并、requestDefaults 补全、Origin 白名单）在 inklab-host.test.mjs；
-// 入口校验（Host、Origin、跨站）在 serve-security.test.mjs。这里钉住的是它们接在一起之后的样子。
+// LLM 配置与转发：纯函数（环境变量口、配置合并、requestDefaults 补全、Origin 白名单）逐条钉住；
+// 接在一起之后的样子起真服务钉住——环境变量 > llm.local.json（密钥可来自仓库外的密钥文件）、
+// 页面拿到的 manifest.llm、/llm/chat/completions 对上游的请求体补全与流式回传。
+// 入口校验（Host、Origin、跨站）在 serve-security.test.mjs。
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { allowedLlmOrigin, fillRequestDefaults, llmEnvConfig, mergeLlmConfig } from '../lib/node/serve-llm.mjs';
 import { createServeSandbox } from './support/serve-sandbox.mjs';
+
+test('LLM 环境配置：只透传 INKLAB_LLM_* 变量，空串等同没设', () => {
+  assert.deepEqual(llmEnvConfig({}), { endpoint: null, model: null, apiKey: null, apiKeyFile: null });
+  assert.deepEqual(llmEnvConfig({
+    INKLAB_LLM_ENDPOINT: ' https://x.example/v1/chat/completions ',
+    INKLAB_LLM_MODEL: 'gpt-x',
+    INKLAB_LLM_API_KEY: '',
+    INKLAB_LLM_API_KEY_FILE: '/keys/k',
+    OTHER: 'leak-me-not',
+  }), { endpoint: 'https://x.example/v1/chat/completions', model: 'gpt-x', apiKey: null, apiKeyFile: '/keys/k' });
+});
+
+test('LLM 配置合并：环境变量压过本地档，requestDefaults 只来自本地档', () => {
+  const merged = mergeLlmConfig(
+    { endpoint: null, model: 'env-model', apiKey: null, apiKeyFile: null },
+    {
+      endpoint: 'http://127.0.0.1:8317/v1/chat/completions', model: 'file-model',
+      apiKeyFile: '/outside/key', requestDefaults: { enable_thinking: false },
+    },
+  );
+  assert.deepEqual(merged, {
+    endpoint: 'http://127.0.0.1:8317/v1/chat/completions',
+    model: 'env-model',           // 环境变量优先
+    apiKey: null,                 // 密钥本体谁都没给——由 serve 按 apiKeyFile 现读
+    apiKeyFile: '/outside/key',
+    requestDefaults: { enable_thinking: false },
+  });
+  assert.deepEqual(mergeLlmConfig({}, {}), {
+    endpoint: null, model: null, apiKey: null, apiKeyFile: null, requestDefaults: null,
+  });
+  assert.equal(mergeLlmConfig({}, { requestDefaults: {} }).requestDefaults, null, '空对象等同没配');
+});
+
+test('requestDefaults 只补缺失字段：引擎显式写的字段绝不覆盖，非 JSON 原样放行', () => {
+  const body = JSON.stringify({ model: 'm', stream: true, messages: [] });
+  const out = JSON.parse(fillRequestDefaults(body, { enable_thinking: false, stream: false }));
+  assert.equal(out.enable_thinking, false, '缺失字段补上');
+  assert.equal(out.stream, true, '引擎写了 stream:true，绝不被 defaults 覆盖');
+  assert.equal(fillRequestDefaults('not-json', { a: 1 }), 'not-json', '解不出 JSON 原样转发');
+  assert.equal(fillRequestDefaults(body, null), body, '没配 defaults 一字不动');
+});
+
+test('allowedLlmOrigin：同端口的 127.0.0.1 / localhost 才算宿主页面自己', () => {
+  assert.equal(allowedLlmOrigin('http://127.0.0.1:8788', 'localhost:8788'), true);
+  assert.equal(allowedLlmOrigin('http://localhost:8788', 'localhost:8788'), true);
+  assert.equal(allowedLlmOrigin('http://127.0.0.1', 'localhost'), true, '80 端口的 Host 没有端口号');
+  for (const bad of [
+    'http://127.0.0.1:8789', 'https://127.0.0.1:8788', 'http://evil.example:8788',
+    'http://localhost.evil.example:8788', 'http://127.0.0.1', 'null', '',
+  ]) {
+    assert.equal(allowedLlmOrigin(bad, 'localhost:8788'), false, bad);
+  }
+});
+
+// ── 接线：起真服务 ────────────────────────────────────────────────────────
 
 let sandbox;
 let upstream;
