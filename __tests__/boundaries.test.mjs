@@ -3,26 +3,12 @@
 // 否则宿主页面某天加载到它们才报错，而单测（跑在 Node 里）永远发现不了。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
-const ROOT = new URL('../', import.meta.url).pathname;
+import { ROOT, listSources, stripComments } from './support/sources.mjs';
+
 const NODE_ONLY_DIR = join(ROOT, 'lib', 'node');
-
-async function listSources(dir, skip = () => false) {
-  const files = [];
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (skip(path)) continue;
-    if (entry.isDirectory()) files.push(...await listSources(path, skip));
-    else if (/\.(mjs|js)$/.test(entry.name)) files.push(path);
-  }
-  return files;
-}
-
-const stripComments = (code) => code
-  .replace(/\/\*[\s\S]*?\*\//g, '')
-  .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 
 /** 返回这段浏览器侧代码里所有越界依赖的描述；空数组 = 干净。 */
 function boundaryViolations(source) {

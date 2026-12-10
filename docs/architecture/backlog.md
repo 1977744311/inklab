@@ -1,0 +1,65 @@
+# 架构治理任务池
+
+治理目标与原则见 [progress.md](progress.md) 开头；现状地图见 [map.md](map.md)；已做的决策见 [adr/](adr/)。
+本文件是**唯一的**待办来源：发现新的熵先记在这里，做完在同一提交里改状态。
+
+状态：`todo` 待做 · `doing` 进行中 · `done` 已完成（附提交/批次）· `confirm` 待产品/负责人确认（不阻塞其他任务）· `drop` 评估后放弃（写明理由，防止反复重评）。
+价值/风险：H 高 · M 中 · L 低。「风险」指改坏用户可见行为、基线指纹、录像键、CLI 契约的可能性，以及现有测试能否兜住。
+
+## 一、规范偏离与重复实现清单（带验证命令）
+
+| ID | 熵 | 证据 | 价值 | 风险 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T-001 | `lib/caps/sensors.mjs` 带两个字面 NUL 字节，git/rg 把整文件当二进制 | `LC_ALL=C tr -cd '\000' < lib/caps/sensors.mjs \| wc -c` | M | L | done（B01） |
+| T-002 | 约 65 个导出在仓库任何位置（含测试）都没有引用，却占着公开面 | `architecture.test.mjs` 的「每个导出都有引用方」规则 | H | L | todo |
+| T-003 | 无人调用的兼容层：`parseArgs().appDir`、`createInkLabServer({ appDir })`、`/api/manifest` 的 `appDir`/`input` 重复字段、宿主 `info.appDir` 回退、`serve.walk` 导出、`state.inputScope`、`fetch-engine` 的 `ENGINE_ROOT`/`LOCK_PATH` | `rg -n "\bappDir\b\|inputScope\|ENGINE_ROOT\|LOCK_PATH"` | M | L | todo |
+| T-004 | 生产代码不用、只有测试在用的导出（如 `compositeLightingCanvas`）：函数本身是不是该删 | `exports.mjs testonly` 分析（见 map.md 方法） | L | L | todo |
+| T-010 | `sleep` 在 lib/node 里定义 4 次、内联 3 次、宿主内联 2 次 | `rg -n "setTimeout\(r(esolve)?, " lib host` | M | L | todo |
+| T-011 | 单次 SHA-256 十处各写各的（含 4 个本地 `sha256` 小函数） | `rg -n "createHash\('sha256'\)" lib` | M | L | todo |
+| T-012 | ADB / FFMPEG 可执行文件路径解析 11 处各自读 `process.env.ADB`，执行选项（timeout/maxBuffer）各写各的 | `rg -n "process\.env\.(ADB\|FFMPEG)" lib` | H | M | todo |
+| T-013 | 目录遍历 `walk` 有 3 份（serve 的一份已无人用） | `rg -n "function walk" lib` | L | L | todo |
+| T-014 | 本机状态路径（`ROOT`、`runtimes.lock.json`、`.engine`）在 serve/fetch-engine/matrix/device-e2e 各拼一次；引擎产物文件名 `ink-glue.js`/`engine.wasm` 散落 5 处 | `rg -n "runtimes\.lock\.json\|ink-glue\.js\|engine\.wasm" lib host` | H | M | todo |
+| T-015 | 「请求的运行时 → lane」有 3–4 套实现（`resolveRuntimeId`/`selectRuntimeIds`/`e2e.resolveRequestedRuntimes`/`matrix`），优先级规则散在 serve/e2e/matrix | `rg -n "resolveRuntimeId\|selectRuntimeIds\|resolveRequestedRuntimes"` | H | M | todo |
+| T-016 | 多玩家个数 `player-count` 在宿主 5 处各自从 `location.search` 解析 | `rg -n "player-count" host` | M | L | todo |
+| T-017 | 工作台 URL 参数名/规范化/构造分散：宿主各处 `URLSearchParams`、`e2e.buildPageUrl`、`workbench-modes.js` 的转发白名单（已与实际读取方漂移） | `rg -n "searchParams\|URLSearchParams" host lib` | H | M | todo |
+| T-018 | 命令行解析有 5 套手写循环；`--allow-external`/`--players`/`--scenario`/`--runtime`/`--llm` 语义复制粘贴 | `rg -n "function parse(E2e\|Matrix\|Device)?Args" lib` | H | M | todo |
+| T-019 | 宿主 UI 重复：主题应用（`prefs.js` vs `device.js`）、`$` 取元素 4 份 | `rg -n "const \$ =" host` | L | L | todo |
+| T-020 | `serve.mjs` 696 行混了静态服务策略、热重载批处理、LLM 配置合并+转发、运行时注册表、设备路由接线；多个纯函数只为单测而导出 | 见 map.md「大模块」 | H | M | todo |
+| T-021 | `device-service.mjs` 839 行：HTTP 路由层、OCR 编译、对照报告、ADB 设备枚举、会话编排同居一文件 | 同上 | H | M | todo |
+| T-022 | `e2e.mjs` 882 行：参数、LLM 场景计划/录像、产物落盘、编排混在一起 | 同上 | M | M | todo |
+| T-023 | `fetch-engine.mjs` 兼 CLI、站点发现编排、下载同步、清单写入；`engine-update` 为取一个函数动态 import 整个 CLI 模块 | 同上 | M | M | todo |
+| T-024 | `device-e2e.onlySerial` 与 `device-service.enable` 各写一遍「只有一副眼镜就自动选」「无线重连」 | `rg -n "soleDeviceSerial\|reconnectRemembered"` | M | M | todo |
+| T-025 | 同一语义的小重复：`GRAVITY`/`9.81`、JPEG mime、`SENSOR_NAMES` 与 `TRACE_SENSORS`、`camera-mode`/`bluetooth-mode` 的 normalize 同形 | `rg -n "9\.81\|image/jpeg"` | L | L | todo |
+| T-026 | 长按镜腿有两份实现（`driver.mjs` 虚拟时钟 / `host/inklab/input.js` 真实时钟） | `rg -n "longPress" lib host` | M | M | todo |
+| T-027 | 宿主大文件：`console.js`（传感器/蓝牙块）、`stage.js`（`bootStage`）、`device.js`（hybrid 块） | 见 map.md | M | M | todo |
+
+## 二、可执行约束（Enforceable Architecture）
+
+| ID | 约束 | 落点 | 价值 | 风险 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T-040 | 全仓库模块图：无环、按目录分层的依赖方向、每个模块可从某个入口到达、每个导出有引用方 | `architecture.test.mjs` + `support/module-graph.mjs`；`boundaries`/`host-modules` 迁到同一扫描器 | H | L | todo |
+| T-041 | 规范实现的防回归：禁止再写本地 `sleep`/单次 `sha256`/`process.env.ADB`；浏览器侧禁 `lib/node` | ESLint `no-restricted-syntax`/`no-restricted-imports`（只用核心规则） | H | L | todo |
+| T-042 | 发布包无运行时依赖（`dependencies`/`peerDependencies` 为空） | `package.test.mjs` | M | L | todo |
+| T-043 | `README.md` 与 `README.zh-CN.md` 的章节标题一一对应 | `architecture.test.mjs` | M | L | todo |
+| T-044 | 兼容面契约测试：录像键归一化 + `CASSETTE_VERSION`、基线指纹输入字段 | `caps-llm`/`stamp` 契约用例 | H | M | todo |
+| T-045 | 测试支持代码：`withTemp`、手动推进的假时钟、本地 HTTP 服务；消除每个测试各写一遍 | `__tests__/support/` | M | L | todo |
+| T-046 | 一条规则一个出处：AGENTS.md / CONTRIBUTING.md / 测试头注里重复叙述的分层与兼容规则，只留一个权威表述其余指过去 | docs | L | L | todo |
+
+## 三、待确认（需要产品/负责人决定，不阻塞其他任务）
+
+| ID | 事项 | 为什么不能自己定 |
+| --- | --- | --- |
+| Q-001 | `players.html`（多玩家网格）不加载 `theme-init.js`/`theme.css`，忽略用户的浅色/深色偏好，`players.css` 自带一套暗色硬编码 | 属于可见外观变化 |
+| Q-002 | `workbench-modes.js` 切换「模拟器/真机/并排」时只转发白名单里的参数，丢失 `widget`/`runtime`/`player` 等 | 可见导航行为变化（倾向视为缺陷，但需确认丢参是否有意） |
+| Q-003 | `inklab-device <app> --scenario` 在代码里强制 `--serial`，`docs/device.md` 写「只有一副眼镜可省略」 | 要改代码还是改文档，取决于期望行为 |
+| Q-004 | `inklab`（serve）把未知 `--xxx` 当位置参数静默吞掉，`inklab-e2e`/`inklab-matrix` 会报错退出 | 统一会改变 CLI 行为/退出码 |
+| Q-005 | `window.__inklab` 直接就是内部 `state` 对象，内部字段（`mods`、`llmOverride` 等）随公开面泄漏 | 收窄会破坏可能存在的外部 CDP 脚本 |
+| Q-006 | `inklab-matrix --runtime` 按整份清单解析通道名（含未缓存的 lane），与 `inklab`/`inklab-e2e` 按「本机可用」解析不一致 | 统一会改变 matrix 的行为 |
+
+## 四、已放弃（评估后不做）
+
+| ID | 事项 | 理由 |
+| --- | --- | --- |
+| D-001 | 合并 `media`/`llm`/`bluetooth` 三套 `failNext` | 三者故障种类与语义各不相同，合并会模糊「真机会出的毛病」的差别 |
+| D-002 | 合并 `STEP_KINDS` 与 `DEVICE_STEP_KINDS` | 模拟器步骤与真机步骤是两套能力集，合并是为形式统一而合并语义不同的概念 |
+| D-003 | 改动 `stableStringify`/`normalizeRequestBody`/`CASSETTE_VERSION`、`lib/stamp.mjs` 的输入 | 兼容面：会使用户已有的录像带/截图基线整体失效 |

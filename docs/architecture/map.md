@@ -1,0 +1,101 @@
+# 架构地图
+
+现状快照，随治理批次更新；每一节末尾的 `→ T-xxx` 指向 [backlog.md](backlog.md) 里对应的待办。
+依赖图由仓库脚本扫描得出（静态 `import` + 动态 `import()` + 浏览器 `/host/…` 路径映射）：文件级**无环**，运行时**零第三方依赖**。
+
+## 1. 产品与形态
+
+InkLab 是 Rokid AIUI/Ink 应用的本地工作台与确定性测试框架：浏览器里跑同一份 `ink_web`（WASM）引擎，把眼镜的硬件与系统能力换成可控模拟器（`lib/caps/*`），用键盘事件驱动应用（`lib/driver.mjs`），用截图基线与 LLM 录像做回归；另可经 ADB 操作真机。没有后端、没有数据库、没有构建步骤。
+
+## 2. 分层与依赖方向
+
+```text
+bin/*            命令行薄壳（5 个）                       → 只依赖 lib/node/*
+lib/node/*       只在 Node 里跑：服务、e2e、引擎获取、真机   → lib/（非 node）与 lib/node/*
+lib/ (非 node)   浏览器与 Node 共用的纯逻辑：caps、驱动、基线 → 只依赖 lib/（非 node）
+lib/caps/*       能力模拟器                                → 只依赖 lib/caps/*（叶子层）
+host/*           浏览器工作台（静态 ES 模块）                → lib/（非 node）、host/*、scenarios/*
+scenarios/*      内置场景（浏览器侧）                       → 只依赖 scenarios/*
+scripts/*        独立脚本（install-cli）                    → 无仓库内依赖
+```
+
+以上方向在基线时**全部成立**（用依赖图核对过）。目前只有「浏览器侧不碰 Node」与「宿主模块图」被测试固化 → T-040。
+
+## 3. 入口（非 `import` 边到达的模块）
+
+| 入口 | 到达方式 |
+| --- | --- |
+| `bin/*.mjs` | `package.json` 的 `bin` |
+| `host/index.html` → `host/entry.js` → `host/inklab.js` → `host/inklab/*.js` | 页面 `<script type="module">` |
+| `host/players.html` → `host/players.js`；`host/device.html` → `host/device.js` | 同上 |
+| `lib/device-imu/shim.js` | `imu-build.mjs` 当文本读入，注入调试包（不是模块依赖） |
+| `lib/node/scenario-hooks.mjs` | `device-service.mjs` 用 `module.register()` 注册的加载器钩子（`initialize`/`resolve` 由 Node 按名调用） |
+| `lib/node/device-ocr.swift` | `device-service.mjs` 的 `createVisionOcr` 现场编译 |
+
+## 4. 领域与权威实现
+
+| 领域 | 模块 | 权威点 |
+| --- | --- | --- |
+| 能力模拟 | `lib/caps/*`、`lib/driver.mjs`、`lib/imu-trace.mjs`、`lib/head-pose.mjs`、`lib/sensor-trace.mjs` | 引擎方法/事件表在 `caps/contract.mjs`；轨迹文件格式在 `imu-trace.mjs`；输入校验与按键时序在 `driver.mjs` |
+| 截图基线与证据 | `lib/shots.mjs`、`lib/stamp.mjs`、`lib/evidence.mjs`、`lib/frame-hash.mjs`、`lib/lighting.mjs`、`lib/recording.mjs` | 指纹输入只在 `stamp.mjs`（兼容面）；像素比对与基线仓库在 `shots.mjs` |
+| 工程来源 | `lib/bundle.mjs`、`lib/aix.mjs`、`lib/node/project-source.mjs` | 哪些文件进引擎包：`bundle.mjs` |
+| 工作台服务 | `lib/node/serve.mjs`、`lib/node/app-config.mjs`、`lib/multiplayer.mjs` | 路由与入口校验在 `serve.mjs`；`inklab.config.json` 校验在 `app-config.mjs` |
+| e2e 跑测 | `lib/node/e2e.mjs`、`e2e-browser.mjs`、`matrix.mjs`、`cli-meta.mjs` | 报告 `last-run.json` 形状在 `e2e.mjs`（matrix 读它）；用法文本在 `cli-meta.mjs` |
+| 引擎管理 | `lib/runtime-lock.mjs`、`lib/node/{runtime-lock-file,cache-path,engine-discovery,engine-update,engine-version,fetch-engine,npm-engine,download}.mjs` | lane 归一化/通道别名/版本比较在 `runtime-lock.mjs`；清单只由 `fetch-engine.mjs` 写 |
+| 真机（ADB） | `lib/node/device-*.mjs`、`ws-lite.mjs`、`imu-build.mjs`、`scenario-hooks.mjs`、`lib/device-imu/shim.js`；宿主 `host/device*.js`、`host/head-pad.js` | 会话编排在 `device-service.mjs`；手势按键表在 `device-input.mjs`；锁在 `device-lock.mjs` |
+| 浏览器工作台 | `host/inklab/*.js`（模拟器页）、`host/players.js`、`host/device.js` | 全局状态唯一出处 `host/inklab/state.js`；自动化面 `window.__inklab` 装配在 `host/inklab.js` |
+
+## 5. 配置与环境变量清单
+
+| 来源 | 读取点 | 备注 |
+| --- | --- | --- |
+| `<app>/inklab.config.json` | `lib/node/app-config.mjs`（经 `/api/manifest` 下发给宿主） | `allowExternal`、`runtime`、`sensorProfile`、`device{}` |
+| `<app>/inklab.device.json` | `lib/node/device-service.mjs` | 真机控制脚本契约（兼容面） |
+| `llm.local.json`（仓库根，git 忽略） | `lib/node/serve.mjs`（仅此一处） | 环境变量优先 |
+| `runtimes.lock.json`（仓库根，git 忽略） | 读：`runtime-lock-file.mjs`；写：仅 `fetch-engine.mjs` | 路径各处自拼 → T-014 |
+| `.engine/`（`INKLAB_ENGINE_DIR` 可改） | `cache-path.mjs` | 产物文件名 `ink-glue.js`/`engine.wasm` 散落 → T-014 |
+| `INKLAB_RUNTIME`、`INKLAB_APP_ID`、`INKLAB_LLM_{ENDPOINT,MODEL,API_KEY,API_KEY_FILE}` | `serve.mjs` | |
+| `INKLAB_CHROME` | `e2e-browser.mjs` | |
+| `INKLAB_NO_UPDATE`、`INKLAB_UPDATE`、`INKLAB_NPM_REGISTRY` | `engine-update.mjs`、`npm-engine.mjs`、`matrix.mjs` | |
+| `ADB`、`FFMPEG`、`AIUI` | `device-*.mjs`（ADB 读 11 次）→ T-012 | |
+| `XDG_CACHE_HOME`、`AIUI_BIN_DIR` | `device-wifi.mjs`、`install-cli.mjs` | |
+
+## 6. 工作台页面的 URL 参数
+
+读取分散在宿主各处，构造在 `e2e.buildPageUrl`、`workbench-modes.js` 白名单、`multiplayer.mjs`、`device.js` → T-017。
+现有参数：`camera`、`bluetooth`、`llm`、`cassette`、`llm-model`、`netguard`、`probe`、`widget`、`preview`、`lighting`、`runtime(s)`、`players`、`player`、`player-count`、`embedded`、`hybrid-seat`、`simulator`、`clear-cache`、`e2e-doc`。
+
+## 7. 状态所有权（宿主）
+
+`host/inklab/state.js` 导出一个全局可变 `state`，14 个模块 import，且就是 `window.__inklab`。字段与主要写入方：
+
+| 写入方 | 字段 |
+| --- | --- |
+| `lifecycle.js`（装载/销毁） | `mod`、`view`、`caps`、`driver`、`mods`、`stages`、`runtimeSelection`、`runtimeErrors`、`scenarios`、`llm`、`cameraMode`、`bluetoothMode`、`bluetooth*`、`ready`、`bootError` |
+| `stage.js` | `previewMode`、`lighting`、`stages` 外壳 DOM |
+| `prefs.js` | `theme`、`controlGroup`、`hintsVisible`、`inspectorCollapsed`（并写 localStorage） |
+| `project.js` | `lastLoad`、`info`、`llmOverride`/`llmOpts` |
+| `scenarios.js` | `lastScenario`、`scenarioRunning` |
+| `recording.js` / `input.js` | `recordings`、`recording`、`shots` |
+| `inklab.js`（装配） | `allowExternal`、`players` 与全部自动化方法 |
+
+已知卫生问题：`player-count` 在 5 处各自从 URL 解析（→ T-016）；`state.inputScope` 只读不写（→ T-003）；内部字段随 `window.__inklab` 泄漏（→ Q-005）。
+
+## 8. 大模块（混多个关注点）
+
+| 文件 | 行数 | 关注点 |
+| --- | --- | --- |
+| `lib/node/e2e.mjs` | 882 | 参数；LLM 场景计划与录像；页面 URL；网络账面；判定；产物落盘；跑测编排 → T-022 |
+| `lib/node/device-service.mjs` | 839 | 会话/锁；推包；命令；截图与 PNG；OCR；对照报告；录像落盘；IMU WebSocket；HTTP 路由 → T-021 |
+| `lib/node/serve.mjs` | 696 | 静态服务策略；热重载批处理；LLM 配置与转发；运行时注册表；设备路由接线 → T-020 |
+| `lib/node/fetch-engine.mjs` | 475 | CLI；站点/npm 发现；下载同步；清单写入；列表输出 → T-023 |
+| `host/inklab/console.js` | 544 | 控制台装配：外观/相机/蓝牙/传感器/IMU/电池 → T-027 |
+
+## 9. 现有的机器约束
+
+| 测试 | 固化的规则 |
+| --- | --- |
+| `boundaries.test.mjs` | 浏览器侧代码不碰 Node 内置模块/`Buffer`/`process`/`lib/node` |
+| `host-modules.test.mjs` | `host/inklab/*` 全部可从入口到达且无环 |
+| `local-state.test.mjs`、`package.test.mjs` | 本机状态不入库、不进 npm 包 |
+| `architecture.test.mjs` | 文本源码无 NUL 字节（B01 起）；其余规则随批次加入 |
