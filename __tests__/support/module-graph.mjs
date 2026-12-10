@@ -240,6 +240,95 @@ export function searchParamNames(source) {
   return [...names].sort();
 }
 
+/** 源码里所有字符串字面量的值（不含模板）。 */
+export function stringLiterals(source) {
+  const { ast } = parseSource(source);
+  const values = new Set();
+  walk(ast, (node) => { if (node.type === 'Literal' && typeof node.value === 'string') values.add(node.value); });
+  return values;
+}
+
+const DEVICE_API = '/api/device/';
+
+/** 字符串字面量，或模板：第一个插值之前的静态文本（open = 后面还有插值，只知道前缀）；其余返回 null。 */
+function staticText(node) {
+  if (node?.type === 'Literal' && typeof node.value === 'string') return { text: node.value, open: false };
+  if (node?.type === 'TemplateLiteral') return { text: node.quasis[0].value.cooked, open: node.expressions.length > 0 };
+  return null;
+}
+
+/** 表达式可能取到的静态文本：字面量、模板，以及三元的两个分支。 */
+function staticChoices(node) {
+  if (node?.type === 'ConditionalExpression') return [...staticChoices(node.consequent), ...staticChoices(node.alternate)];
+  const text = staticText(node);
+  return text ? [text] : [];
+}
+
+/**
+ * 页面脚本对真机接口（/api/device/*）的调用，按出现顺序：{ route, open, method }。
+ * `api(路由[, 请求体])` 一个实参是 GET、两个是 POST；`pushAction(路由[, 请求体])` 一律 POST；
+ * 任何以 `/api/device/` 开头的字符串或模板也算一次调用，但方法读不出来（method 为 null）。
+ * 路由可以是字面量、模板、三元的两个分支；模板带插值时 open 为 true，route 只是前缀。
+ * 已知盲区：路由不是字面量的调用读不到（`api(route)`、`'/api/device/' + name`）；`api` 被起别名、`bind` 或被局部变量遮蔽也读不到。
+ * 眼下 `pushAction` 里那句 `api(route, body)` 就靠它的调用方（`pushAction('push')`）登记。
+ */
+export function deviceCallRoutes(source) {
+  const { ast } = parseSource(source);
+  const calls = [];
+  walk(ast, (node) => {
+    if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && (node.callee.name === 'api' || node.callee.name === 'pushAction')) {
+      const method = node.callee.name === 'pushAction' || node.arguments.length > 1 ? 'POST' : 'GET';
+      for (const { text, open } of staticChoices(node.arguments[0])) calls.push({ route: text, open, method });
+    }
+    const text = staticText(node);
+    if (text?.text.startsWith(DEVICE_API) && text.text.length > DEVICE_API.length) {
+      calls.push({ route: text.text.slice(DEVICE_API.length), open: text.open, method: null });
+    }
+  });
+  return calls;
+}
+
+/**
+ * 真机 HTTP 面的路由表（device-http.mjs 的 handler）认得哪些路由：{ exact, prefixes }，各是 Map<路由, Set<'GET'|'POST'>>。
+ * 认 `route === '…'`、`route.startsWith('…')` 与 `url.pathname === '/api/device/…'`；和 `req.method === 'GET'` 写在同一个 `&&` 里的是 GET，
+ * 其余在 405 守卫之后，是 POST。被 `!` 否定的 `startsWith`（令牌豁免名单）不是路由。
+ * 依赖 handler 里叫 `route` 的变量和 if / else if / `&&` 的形状：换了变量名或改成 switch，读到的表几乎是空的（契约测试的下限断言先报）；
+ * 方法只认同一个 `&&` 里的 `req.method === 'GET'`。
+ */
+export function deviceHandledRoutes(source) {
+  const { ast } = parseSource(source);
+  const exact = new Map();
+  const prefixes = new Map();
+  const add = (table, route, method) => {
+    if (!table.has(route)) table.set(route, new Set());
+    table.get(route).add(method);
+  };
+  const isMethodGet = (node) => node.type === 'BinaryExpression' && node.operator === '==='
+    && node.left.type === 'MemberExpression' && node.left.property.name === 'method' && node.right.value === 'GET';
+  const hasMethodGet = (logical) => {
+    let found = false;
+    walk(logical, (node) => { if (isMethodGet(node)) found = true; });
+    return found;
+  };
+  walk(ast, (node, ancestors) => {
+    let route = null;
+    let table = null;
+    if (node.type === 'BinaryExpression' && node.operator === '===' && node.right.type === 'Literal' && typeof node.right.value === 'string') {
+      const { left, right } = node;
+      if (left.type === 'Identifier' && left.name === 'route') { route = right.value; table = exact; }
+      else if (left.type === 'MemberExpression' && left.object.name === 'url' && left.property.name === 'pathname' && right.value.startsWith(DEVICE_API)) {
+        route = right.value.slice(DEVICE_API.length); table = exact;
+      }
+    } else if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && node.callee.object.name === 'route'
+      && node.callee.property.name === 'startsWith' && literalText(node.arguments[0]) !== null) {
+      route = literalText(node.arguments[0]); table = prefixes;
+    }
+    if (route === null || ancestors.at(-1)?.type === 'UnaryExpression') return;
+    add(table, route, ancestors.some((a) => a.type === 'LogicalExpression' && a.operator === '&&' && hasMethodGet(a)) ? 'GET' : 'POST');
+  });
+  return { exact, prefixes };
+}
+
 /** 扫描整个仓库的 JS 源码，返回 Map<相对路径, 模块信息>；node_modules / 本机状态目录 / 报告目录不进。 */
 export async function scanRepo() {
   const posixRel = (path) => relative(ROOT, path).split(sep).join('/');

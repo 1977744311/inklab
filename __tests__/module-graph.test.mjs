@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 import {
   parseModule, resolveSpecifier, findCycles, reachableFrom, areaOf, objectLiteralKeys, searchParamNames,
+  deviceCallRoutes, deviceHandledRoutes, stringLiterals,
 } from './support/module-graph.mjs';
 import { ROOT, isLocalState } from './support/sources.mjs';
 
@@ -190,6 +191,55 @@ test('URL 参数名：URLSearchParams 实例（new、.searchParams、绑定了�
   `;
   assert.deepEqual(searchParamNames(source), ['alpha', 'beta', 'delta', 'epsilon', 'eta', 'gamma', 'iota', 'kappa', 'omicron', 'theta', 'xi', 'zeta']);
   assert.deepEqual(searchParamNames('const s = 1;'), []);
+});
+
+test('真机接口调用：api() / pushAction() 的字面量、三元分支、模板前缀，以及 /api/device/ 开头的字符串；别的调用、非字面量路由、空路由不算', () => {
+  const source = `
+    api('status');
+    api('imu/mode', { mode: 1 });
+    api(owned ? 'release' : 'acquire', {});
+    api(\`run/\${id}\`);
+    api(route, body);
+    pushAction('push', {});
+    pushAction('exit');
+    other('status');
+    fetchFn('/api/device/recording', { method: 'POST' });
+    new EventSource(\`/api/device/mirror/events/\${id}\`);
+    const fixed = \`/api/device/artifact/x\`;
+    async function api(path) { return fetch(\`/api/device/\${path}\`); }
+    const prefix = '/api/device/';
+  `;
+  const shape = (calls) => calls.map(({ method, route, open }) => `${method ?? '-'} ${route}${open ? '…' : ''}`);
+  assert.deepEqual(shape(deviceCallRoutes(source)), [
+    'GET status', 'POST imu/mode', 'POST release', 'POST acquire', 'GET run/…', 'POST push', 'POST exit',
+    '- recording', '- mirror/events/…', '- artifact/x',
+  ]);
+  assert.deepEqual(deviceCallRoutes('const s = 1;'), []);
+});
+
+test('真机路由表：route === 与 startsWith 的字面量；和 req.method === GET 同在一个 && 里的是 GET，其余是 POST；被 ! 否定的 startsWith 与别的变量不算', () => {
+  const source = `
+    function handle(req, res, url) {
+      if (req.method === 'GET' && route === 'status') {}
+      if (req.method === 'GET' && route.startsWith('logs/events/')) {}
+      if (token !== service.token && !route.startsWith('artifact/') && !route.startsWith('mirror/events/')) {}
+      if (req.method === 'GET' && route.startsWith('artifact/')) {}
+      if (req.method !== 'POST') {}
+      if (route === 'recording') {}
+      if (route === 'enable') x = 1;
+      else if (route === 'imu/mark') x = 2;
+      if (other === 'ignored' || name.startsWith('also-ignored')) {}
+      if (req.method === 'POST' && url.pathname === '/api/device/by-path') {}
+      if (url.pathname === '/elsewhere') {}
+    }`;
+  const { exact, prefixes } = deviceHandledRoutes(source);
+  const shape = (table) => [...table].map(([route, methods]) => `${[...methods].join('/')} ${route}`);
+  assert.deepEqual(shape(exact), ['GET status', 'POST recording', 'POST enable', 'POST imu/mark', 'POST by-path']);
+  assert.deepEqual(shape(prefixes), ['GET logs/events/', 'GET artifact/']);
+});
+
+test('字符串字面量：去重收集，不含模板与标识符', () => {
+  assert.deepEqual([...stringLiterals("const a = 'x-one'; f('x-two', \"x-one\"); const t = `x-three`; g(x4, 4, null, /re/);")].sort(), ['x-one', 'x-two']);
 });
 
 test('按 id 取元素：$、getElementById 与各种选择器取法的字面量；接收者不是裸 document 算 foreign；动态实参、属性选择器里的 #、别的方法不算', () => {
