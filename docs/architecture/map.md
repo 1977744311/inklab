@@ -71,7 +71,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 
 ## 7. 状态所有权（宿主）
 
-`host/inklab/state.js` 导出一个全局可变 `state`，14 个模块 import，且就是 `window.__inklab`。字段与主要写入方：
+`host/inklab/state.js` 导出一个全局可变 `state`，18 个模块 import，且就是 `window.__inklab`。字段与主要写入方：
 
 | 写入方 | 字段 |
 | --- | --- |
@@ -100,7 +100,8 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | --- | --- | --- |
 | `lib/node/device-service.mjs` | 568 | 会话/锁；推包；命令；截图与 PNG；录像落盘；场景运行；IMU WebSocket（HTTP 面、OCR、场景装载已拆出；余下共享同一份会话状态，见 D-005） |
 | `lib/node/fetch-engine.mjs` | 438 | CLI；站点/npm 发现；下载同步；清单写入；列表输出（同一条流水线，已评估不拆，见 D-013） |
-| `host/inklab/console.js` | 544 | 控制台装配：外观/相机/蓝牙/传感器/IMU/电池 → T-027 |
+
+控制台（B20 起）：`host/inklab/console.js` 的 `wireConsole()` 装配较小的块（外观、引擎通道、入口与预览、输入、截图与录屏、场景、Inspector 与证据、ASR、网络、电池、焦点与播报），相机、蓝牙、传感器各是一个面板模块——`console-camera.js`、`console-bluetooth.js`、`console-sensors.js`，各导出一个 `wire<面板>Panel()`；它们与 `console.js` 共用的动作外壳（取能力、统一报错、动完刷新）是 `console-kit.js` 的 `guard`/`guardStages`。新增一个能力面板 = 新增一个 `console-<能力>.js`，在 `wireConsole()` 里加一行调用。`stage.js` 的 `bootStage` 与 `device.js` 评估后不拆（D-016）。
 
 ## 9. 现有的机器约束
 
