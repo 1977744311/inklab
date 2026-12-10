@@ -59,6 +59,17 @@ test('takePhoto 出 {data:Uint8Array, mimeType}——形状不对引擎在编码
   assert.equal(photo.mimeType, 'image/png');
 });
 
+test('loadPhoto 装的是一份独立的拷贝：应用/宿主之后改自己的缓冲区，拍出来的照片不变；认不出的形状装载期就抛', async () => {
+  const { media, clock } = setup();
+  const source = bytesOf(1, 2, 3);
+  await media.loadPhoto(source, { name: 'a.png' });
+  source.fill(9);
+  assert.deepEqual([...(await shoot(media, clock)).data], [1, 2, 3]);
+
+  await assert.rejects(media.loadPhoto({ not: 'bytes' }, { name: 'bad.png' }), /照片字节必须是/);
+  assert.deepEqual(media.photos().map((e) => e.name), ['a.png'], '抛了就一张都没多装');
+});
+
 test('拍照按队列走：loadPhoto 排几张就依次拍几张（姿势照 → 二维码图 可脚本编排）', async () => {
   const { media, clock } = setup();
   await media.loadPhoto(bytesOf(0xa1), { name: 'squat.png' });

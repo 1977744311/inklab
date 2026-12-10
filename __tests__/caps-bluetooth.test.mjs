@@ -100,6 +100,22 @@ test('自定义 GATT 可读写，onWrite 能驱动业务协议假体', async () 
   assert.deepEqual(sim.snapshot().devices[0].services[0].characteristics[0].writes, [[1, 2, 3], [4, 5]]);
 });
 
+test('特征值是一份独立的拷贝：定义设备的一方之后改自己的缓冲区，不牵动模拟器里的值；认不出的形状建模拟器时就抛', async () => {
+  const value = Uint8Array.from([1, 2]);
+  const sim = createBluetoothSimulator({ devices: [{
+    id: 'copy-1', services: [{ uuid: '180f', characteristics: [{ uuid: '2a19', value, properties: { read: true } }] }],
+  }] });
+  value.fill(9);
+  const device = await sim.bluetooth.requestDevice({ acceptAllDevices: true });
+  const service = await (await device.gatt.connect()).getPrimaryService('180f');
+  const read = await (await service.getCharacteristic('2a19')).readValue();
+  assert.deepEqual([read.getUint8(0), read.getUint8(1)], [1, 2]);
+
+  assert.throws(() => createBluetoothSimulator({ devices: [{
+    id: 'bad-1', services: [{ uuid: '180f', characteristics: [{ uuid: '2a19', value: 'text' }] }],
+  }] }), /蓝牙特征值必须是/);
+});
+
 test('有响应/无响应写入严格服从 characteristic.properties，不把协议差异抹平', async () => {
   const sim = createBluetoothSimulator({ devices: [{
     id: 'write-mode-1', services: [{
