@@ -488,7 +488,8 @@ test('inklab-device 子命令参数', () => {
   assert.deepEqual([replay.imu, replay.trace, replay.loop], ['replay', 'guided#nod-normal', true]);
   assert.throws(() => parseSubcommand(['push', 'app', '--imu', 'replay']), /--trace/);
   assert.throws(() => parseSubcommand(['push', 'app', '--imu', 'live']), /工作台/);
-  assert.throws(() => parseSubcommand(['push', 'app', '--imu', 'fly']), /--imu 只能是/);
+  assert.throws(() => parseSubcommand(['push', 'app', '--imu', 'fly']), /--imu 只能是 real \/ replay \/ live \/ record/);
+  for (const mode of ['real', 'record']) assert.equal(parseSubcommand(['push', 'app', '--imu', mode]).imu, mode);
   const rec = parseSubcommand(['imu-record', 'app', '--name', 'walk-1', '--seconds', '30', '--push']);
   assert.deepEqual([rec.name, rec.seconds, rec.push], ['walk-1', 30, true]);
   assert.throws(() => parseSubcommand(['imu-record', 'app']), /--name/);

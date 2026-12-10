@@ -40,7 +40,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | 截图基线与证据 | `lib/shots.mjs`、`lib/stamp.mjs`、`lib/evidence.mjs`、`lib/frame-hash.mjs`、`lib/lighting.mjs`、`lib/recording.mjs` | 指纹输入只在 `stamp.mjs`（兼容面）；像素比对与基线仓库在 `shots.mjs` |
 | 工程来源 | `lib/bundle.mjs`、`lib/aix.mjs`、`lib/node/project-source.mjs` | 哪些文件进引擎包：`bundle.mjs` |
 | 工作台服务 | `lib/node/serve.mjs`、`serve-static.mjs`、`serve-llm.mjs`、`serve-watch.mjs`、`app-config.mjs`、`lib/multiplayer.mjs` | 装配、入口校验（Host/跨站）、manifest 在 `serve.mjs`；文件路由表与路径安全在 `serve-static.mjs`；LLM 配置与转发在 `serve-llm.mjs`；热重载（攒批、忽略表、SSE）在 `serve-watch.mjs`；`inklab.config.json` 校验在 `app-config.mjs` |
-| e2e 跑测 | `lib/node/e2e.mjs`、`e2e-browser.mjs`、`matrix.mjs`、`cli-meta.mjs` | 报告 `last-run.json` 形状在 `e2e.mjs`（matrix 读它）；用法文本在 `cli-meta.mjs` |
+| e2e 跑测 | `lib/node/e2e.mjs`、`e2e-browser.mjs`、`matrix.mjs`、`cli-meta.mjs` | 报告 `last-run.json` 形状在 `e2e.mjs`（matrix 读它）；用法文本在 `cli-meta.mjs`；命令行校验用的取值域各只有一份（用法串里手写的清单由 `cli-meta.test.mjs` 对账）：`--llm` 的 `LLM_MODES`（`caps/llm.mjs`，宿主 `?llm=` 同用）、`--preview`/`--lighting` 的 `PREVIEW_MODES`/`LIGHTING_PROFILES`（`lighting.mjs`）、`--imu` 的 `IMU_MODES`（`imu-build.mjs`）；matrix 交给 e2e 子进程的命令行在 `matrix.mjs` 的 `e2eChildArgs` |
 | 引擎管理 | `lib/runtime-lock.mjs`、`lib/node/{paths,engine-store,engine-discovery,engine-update,engine-version,fetch-engine,npm-engine,download}.mjs` | lane 归一化/通道别名/版本比较与 lane 文件名（`LANE_FILES`）在 `runtime-lock.mjs`；本机状态的位置在 `paths.mjs`；清单读写与 lane 的盘上布局在 `engine-store.mjs`；清单只由 `fetch-engine.mjs` 写 |
 | 真机（ADB） | `lib/node/device-*.mjs`、`ws-lite.mjs`、`imu-build.mjs`、`scenario-hooks.mjs`、`lib/device-imu/shim.js`；宿主 `host/device*.js`、`host/head-pad.js` | adb 可执行文件、`adb shell`、设备枚举与「只连着一副眼镜时选谁」在 `adb.mjs`；无线重连与「现在能用的设备」`readyDevices` 在 `device-wifi.mjs`；`/api/device/*` 的 HTTP 面（入口校验、令牌、路由表、录像上传收件）在 `device-http.mjs`；场景装载与对照页在 `device-scenarios.mjs`；OCR 在 `device-ocr.mjs`；会话编排与带 `statusCode` 的 `requestError` 在 `device-service.mjs`；手势按键表在 `device-input.mjs`；锁在 `device-lock.mjs` |
 | 浏览器工作台 | `host/inklab/*.js`（模拟器页）、`host/players.js`、`host/device.js` | 全局状态唯一出处 `host/inklab/state.js`；自动化面 `window.__inklab` 装配在 `host/inklab.js` |
@@ -102,6 +102,8 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `engine-store.test.mjs` | 清单读写、lane 目录不得越出缓存根、lane 文件缺失/哈希不符的报告 |
 | `device-http.test.mjs`、`device-service.test.mjs` | 真机 HTTP 面：入口校验（Host/Origin/cross-site）、令牌、路由表只转认得的字段、请求体上限、错误码映射、录像上传限长限时 |
 | `device-ocr.test.mjs`、`device-scenarios.test.mjs` | OCR 编译一次与失败降级；真机场景 JSON 校验、模拟器场景装载边界、对照页配对/转义 |
+| `e2e.test.mjs`、`matrix.test.mjs`、`cli-meta.test.mjs`、`caps-llm.test.mjs` | 命令行取值域取自权威列表（越界时报出全部合法值）；matrix 交给 e2e 子进程的命令行被 `parseE2eArgs` 原样认得；用法串里列出的取值与权威列表一致 |
+| `host-markup.test.mjs` | 页面里手写的下拉候选项（预览模式、光照、相机、蓝牙、IMU 模式）与代码里的权威列表一一对应、顺序一致 |
 | `adb.test.mjs`、`device-wifi.test.mjs` | adb 传输：可执行文件解析（环境变量现读）、列设备/截屏/shell 的 argv、单设备选择、无线重连并入「能用的设备」 |
 | `serve-{manifest,llm,watch,security,runtimes}.test.mjs`（共用 `support/serve-sandbox.mjs`） | serve 层的行为：manifest 字段与路由表、LLM 配置到转发、热重载接线、入口校验、默认运行时选择 |
 | ESLint `no-restricted-syntax`（`eslint.config.mjs`） | `runtimes.lock.json`、`llm.local.json`、lane 文件名的字面量，以及 adb 可执行文件（`'adb'`/`'ADB'` 字面量与 `.ADB` 读取），只许出现在定义它们的模块（新增这类约束加在同一条规则里） |

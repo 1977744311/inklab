@@ -22,14 +22,14 @@
 | T-015 | 「请求的运行时 → lane」有 3–4 套实现（`resolveRuntimeId`/`selectRuntimeIds`/`e2e.resolveRequestedRuntimes`/`matrix`），另有 5 处各自从 manifest 里滤「本机可用的 lane」 | `rg -n "resolveRuntimeId\|selectRuntimeIds\|resolveRequestedRuntimes"` | H | M | done（B05：`resolveRuntimeNames`、`manifestRuntimeRegistry`；matrix 与其余入口「按整份清单 / 按本机可用」的差别仍是 Q-006） |
 | T-016 | 多玩家个数 `player-count` 在宿主 5 处各自从 `location.search` 解析 | `rg -n "player-count" host` | M | L | todo |
 | T-017 | 工作台 URL 参数名/规范化/构造分散：宿主各处 `URLSearchParams`、`e2e.buildPageUrl`、`workbench-modes.js` 的转发白名单（已与实际读取方漂移） | `rg -n "searchParams\|URLSearchParams" host lib` | H | M | todo |
-| T-018 | 命令行解析有 5 套手写循环；`--allow-external`/`--players`/`--scenario`/`--runtime`/`--llm` 语义复制粘贴 | `rg -n "function parse(E2e\|Matrix\|Device)?Args" lib` | H | M | todo |
+| T-018 | 命令行解析有 5 套手写循环；`--allow-external`/`--players`/`--scenario`/`--runtime`/`--llm` 语义复制粘贴 | `rg -n "function parse(E2e\|Matrix\|Device)?Args" lib` | H | M | done（B10，收窄：真正重复的是取值域和跨命令的命令行契约——`--llm`/`--preview`/`--lighting`/`--imu` 的合法值各只剩一份，matrix 交给 e2e 的命令行抽成 `e2eChildArgs` 并与 `parseE2eArgs` 对拍；循环本身不合并，见 D-006） |
 | T-019 | 宿主 UI 重复：主题应用（`prefs.js` vs `device.js`）、`$` 取元素 4 份 | `rg -n "const \$ =" host` | L | L | todo |
 | T-020 | `serve.mjs` 696 行混了静态服务策略、热重载批处理、LLM 配置合并+转发、运行时注册表、设备路由接线；多个纯函数只为单测而导出 | 见 map.md「大模块」 | H | M | done（B07：拆出 `serve-static`/`serve-llm`/`serve-watch`，`serve.mjs` 只剩装配与入口校验；运行时注册表 `loadRuntimeRegistry` 是 serve 独用，留在原处） |
 | T-021 | `device-service.mjs` 839 行：HTTP 路由层、OCR 编译、对照报告、ADB 设备枚举、会话编排同居一文件 | 同上 | H | M | done（B08 收走 ADB 枚举；B09 拆出 HTTP 面 `device-http`、场景与对照页 `device-scenarios`、OCR `device-ocr`，余 567 行是同一份会话状态上的操作，见 D-005） |
 | T-022 | `e2e.mjs` 882 行：参数、LLM 场景计划/录像、产物落盘、编排混在一起 | 同上 | M | M | todo |
 | T-023 | `fetch-engine.mjs` 兼 CLI、站点发现编排、下载同步、清单写入；`engine-update` 为取一个函数动态 import 整个 CLI 模块 | 同上 | M | M | todo |
 | T-024 | `device-e2e.onlySerial` 与 `device-service.enable` 各写一遍「只有一副眼镜就自动选」「无线重连」 | `rg -n "soleDeviceSerial\|reconnectRemembered"` | M | M | done（B08：`readyDevices` 一份；`adb.mjs` 收走列设备与单设备选择） |
-| T-025 | 同一语义的小重复：`GRAVITY`/`9.81`、JPEG mime、`SENSOR_NAMES` 与 `TRACE_SENSORS`、`camera-mode`/`bluetooth-mode` 的 normalize 同形 | `rg -n "9\.81\|image/jpeg"` | L | L | todo |
+| T-025 | 同一语义的小重复：`GRAVITY`/`9.81`、JPEG mime、`SENSOR_NAMES` 与 `TRACE_SENSORS`、`camera-mode`/`bluetooth-mode` 的 normalize 同形（B10 的 `host-markup.test.mjs` 已守住预览/光照/相机/蓝牙/IMU 模式下拉；传感器名下拉 `index.html`/`device.html` 里各手写一份，迁完传感器名表后并入） | `rg -n "9\.81\|image/jpeg"` | L | L | todo |
 | T-026 | 长按镜腿有两份实现（`driver.mjs` 虚拟时钟 / `host/inklab/input.js` 真实时钟） | `rg -n "longPress" lib host` | M | M | todo |
 | T-027 | 宿主大文件：`console.js`（传感器/蓝牙块）、`stage.js`（`bootStage`）、`device.js`（hybrid 块） | 见 map.md | M | M | todo |
 
@@ -61,11 +61,14 @@
 | Q-005 | `window.__inklab` 直接就是内部 `state` 对象，内部字段（`mods`、`llmOverride` 等）随公开面泄漏 | 收窄会破坏可能存在的外部 CDP 脚本 |
 | Q-007 | `package.json` 的 `exports: { "./lib/*": … }` 把整个 `lib/` 变成未文档化的公开面（下游实测只用其中一小部分） | 收窄成显式列表会破坏未知下游，需要决定公开面承诺范围 |
 | Q-006 | `inklab-matrix --runtime` 按整份清单解析通道名（含未缓存的 lane），与 `inklab`/`inklab-e2e` 按「本机可用」解析不一致 | 统一会改变 matrix 的行为 |
+| Q-008 | 一批命令行旗标在 `README.md`、`README.zh-CN.md` 与 `docs/{guide,device,runtime-notes}.md` 里都查不到：`--cassette`、`--save-cassette`、`--no-netguard`、`--boot-timeout`、`--scenario-timeout`、`--video`、`--note`、`--overwrite`（`--lighting`、`--llm`、`--preview`、`--report-dir`、`--out`、`--page`、`--agent` 只出现在 `docs/` 里，README 没写；`docs/architecture/` 不算用户文档） | 要不要补文档、补到哪（用户规则：不主动写文档），以及哪些旗标算对外承诺 |
 
 ## 四、已放弃（评估后不做）
 
 | ID | 事项 | 理由 |
 | --- | --- | --- |
+| D-007 | 为默认光照 `absolute-dark`、默认预览 `studio` 抽 `DEFAULT_*` 常量（现散在 `lighting.mjs` 回落、`state.js`、`e2e.mjs`、`matrix.mjs`、宿主 `e2e.js` 等十来处） | 两个默认值是对外契约（`last-run.json` 的 `preview`/`lighting` 字段、`?preview=`/`?lighting=` 缺省、「默认回归证据对齐 Studio 黑底」有测试钉死），改了就是破坏性变更，不是「改一处」的维护场景；抽常量只增加一层间接 |
+| D-006 | 用声明式旗标表或 `node:util.parseArgs` 取代 5 套手写解析循环 | 五个命令的缺值/未知旗标/数字解析语义各不相同（`serve` 吞未知旗标即 Q-004，e2e 报错退出 2，`inklab-device` 报英文 `Unknown argument`，`--port` 一个会得 `NaN` 一个回落 0，`--llm` 缺值静默忽略），统一表格要么改行为、要么把这些差异搬进每个旗标的选项里，表比循环更长；`util.parseArgs` 还会改变错误文案与 `--x=y` 写法的接受面。真正重复的部分（合法值清单）已经在 B10 收成一份 |
 | D-005 | 继续拆 `createDeviceService` 闭包（推送管线、场景运行、录像落盘各成模块） | 它们共享同一份可变会话状态（lease/operation/serial/pushState/imu/logs）：拆出去要么传一串 getter/setter，要么模块间共享可变对象，复杂度只是搬家。无状态的部分（HTTP 面、OCR、场景装载、对照页）已在 B09 拆出 |
 | D-004 | 把「只在本模块内使用、没人 import」的 62 个导出逐个去掉 `export` | 纯形式收窄：对内零收益，对 `./lib/*` 通配出口的未知下游有风险；规则只拦「没人用」，不拦「多导出」 |
 | D-001 | 合并 `media`/`llm`/`bluetooth` 三套 `failNext` | 三者故障种类与语义各不相同，合并会模糊「真机会出的毛病」的差别 |

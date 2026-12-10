@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseMatrixArgs, conformanceTable, visualDiffs } from '../lib/node/matrix.mjs';
+import { parseMatrixArgs, conformanceTable, visualDiffs, e2eChildArgs } from '../lib/node/matrix.mjs';
+import { parseE2eArgs } from '../lib/node/e2e.mjs';
 
 test('矩阵参数支持多 runtime、多场景与全光照', () => {
   const opts = parseMatrixArgs([
@@ -13,6 +14,34 @@ test('矩阵参数支持多 runtime、多场景与全光照', () => {
   assert.deepEqual(opts.scenarios, ['a', 'b']);
   assert.equal(opts.allLighting, true);
   assert.equal(opts.video, true);
+});
+
+test('矩阵交给 e2e 子进程的命令行：e2e 的参数解析原样认得，预览口径固定 optical', () => {
+  const cell = { input: 'apps/x', runtimeId: 'rt-1', lighting: 'night-low-light', reportDir: '/tmp/out/rt-1@night-low-light' };
+
+  const plain = e2eChildArgs(cell, parseMatrixArgs(['apps/x']));
+  assert.deepEqual(plain, [
+    'apps/x', '--runtime', 'rt-1', '--preview', 'optical', '--lighting', 'night-low-light',
+    '--report-dir', '/tmp/out/rt-1@night-low-light', '--no-video',
+  ]);
+  const parsed = parseE2eArgs(plain);
+  assert.equal(parsed.appDir, 'apps/x');
+  assert.equal(parsed.runtime, 'rt-1');
+  assert.equal(parsed.preview, 'optical');
+  assert.equal(parsed.lighting, 'night-low-light');
+  assert.equal(parsed.reportDir, '/tmp/out/rt-1@night-low-light');
+  assert.equal(parsed.video, false);
+  assert.equal(parsed.netGuard, true);
+  assert.deepEqual(parsed.scenarios, []);
+
+  const full = parseE2eArgs(e2eChildArgs(cell, parseMatrixArgs([
+    'apps/x', '--scenario', 'a,b', '--video', '--llm', 'replay', '--cassette', 'e2e/c.json', '--no-netguard',
+  ])));
+  assert.equal(full.video, true, '--video 要把子进程默认开着的录屏留着');
+  assert.deepEqual(full.scenarios, ['a', 'b']);
+  assert.equal(full.llm, 'replay');
+  assert.equal(full.cassette, 'e2e/c.json');
+  assert.equal(full.netGuard, false);
 });
 
 test('conformance 表按 feature 对齐 lane，未观测不冒充 unsupported', () => {

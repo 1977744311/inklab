@@ -93,3 +93,13 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 - 新增 `lib/node/device-http.mjs`（`createDeviceHandler`；录像上传收件 `readRecordingBody` 是模块内函数）、`device-scenarios.mjs`（`loadDeviceScenarios`、`loadSimulatorScenarios`、`writeCompareReport`、`/app/` 引入映射的加载器钩子注册）、`device-ocr.mjs`（`createVisionOcr`，与 `device-ocr.swift` 同处）。`device-service.mjs` 806 → 567 行，只保留会话编排、命令/截图/录像落盘、`requestError`/`recordingType`/`MAX_DEVICE_RECORDING_BYTES`（HTTP 面按 `statusCode` 回响应、按同一份类型表预检）。`serve.mjs` 与测试改指新模块，没有 re-export 垫片；顺手把场景装载里「动态 import 一个已静态导入的 `node:fs/promises`」改成静态。
 - 行为不变的证据：拆之前先在原代码上立基线并全绿——新增 `device-http.test.mjs`（入口校验、令牌分级、GET/POST 路由表只转认得的字段、请求体 256 KiB 上限、错误码映射、405/404）、`device-ocr.test.mjs`（此前零覆盖：非 macOS、只编译一次、编译失败不重试、读图失败降级）、`device-scenarios.test.mjs`（真机场景 JSON 校验/排序/去重、模拟器场景装载边界与对照页转义/基线优先，原有两条从 `device-real.test.mjs` 搬来）；拆后同一批用例不改断言全绿；42 个变异（路由转发多转字段、令牌/Host/Origin 校验去掉、状态码映射、OCR 重复编译、场景校验与排序、对照页优先级与转义……）全部被抓住；真实 `serve` 下 `/api/device/status`、令牌拒绝、`/api/device/scenarios`（用 `fixtures/cap-probe-app`）新旧输出逐字相同；e2e smoke 通过。
 - 验证：`npm test`、`npm run lint` 全绿。
+
+### B10 · 命令行取值域只有一份，matrix→e2e 的命令行成为契约（T-018 收窄）
+
+- 先看 5 套解析循环到底重复了什么：缺值/未知旗标/数字解析的语义各不相同（见 D-006），合并循环要么改行为要么把差异搬进选项表，不做；真正「同一语义写了几遍」的是合法值清单与跨命令的命令行契约。
+- 取值域归一：`--llm` 的 `off/live/record/replay` 原在 `e2e.mjs` 与宿主 `project.js` 各写一遍（`caps/llm.mjs` 里还有去掉 `off` 的第三份）→ `caps/llm.mjs` 导出 `LLM_MODES`，能力层的「装能力的三种」由它派生；`--lighting`、`--preview` 原在 `e2e.mjs` 里手写 id 清单，而 `lighting.mjs` 早有 `LIGHTING_PROFILES`/`PREVIEW_MODES` → 改用权威列表；`device-e2e.mjs` 的 `IMU_MODE_ARGS` 与 `imu-build.mjs` 的 `IMU_MODES` 逐项相同 → 删前者。所有报错文案逐字不变（清单由 `join` 拼出）。
+- matrix→e2e：`matrix.mjs` 原先在 `main` 里内联拼子进程命令行（还靠 `splice` 去掉 `--no-video`），e2e 一旦改旗标名只有真跑矩阵才会发现。抽成 `e2eChildArgs`，`matrix.test.mjs` 把它的输出交给 `parseE2eArgs` 对拍。
+- 页面下拉：预览/光照/相机/蓝牙/IMU 模式的候选项手写在 `host/index.html`、`host/device.html`，取值由代码解释，漂移时选中的值会被静默回落成默认。新增 `host-markup.test.mjs`：每个下拉的取值与顺序必须等于权威列表（不改成 JS 生成：标签是页面的一部分，生成会让 HTML 失去自说明，而测试已把漂移挡在合并之前）。
+- 用法串（`cli-meta.mjs`）里写出的 `--llm`/`--preview`/`--imu` 取值也由 `cli-meta.test.mjs` 对账（`--imu` 的 `live` 只在工作台里用，命令行会被专门的报错挡下，所以用法串里不写）。
+- 行为不变的证据：对改动前（`git archive HEAD`）与改动后各跑一批探针——26 组 e2e 参数（每个合法/非法取值、缺值、`--allow-external`/`--widget`/`--players`/`--scenario`/`--runtime` 组合）、serve/matrix/device 各自的解析、`createLanguageModelCapabilities` 的 7 种 mode、matrix 子进程命令行的 48 种选项组合（与 HEAD 里内联写法逐项对拍）——输出逐字相同；34 个变异（取值域少认/多认/不校验、报错丢合法值、模式表丢项或换序、matrix 命令行丢旗标/改口径/视频开关反转、用法串与页面选项漂移、权威列表增项）全部被测试抓住（变异脚本每次还原后断言文件逐字节回到原样，整轮前后工作树哈希一致）。
+- 验证：`npm test` 662 通过、`npm run lint` 干净、e2e smoke 通过（宿主 `project.js` 与 `caps/llm.mjs` 有改动）。

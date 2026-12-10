@@ -1,6 +1,6 @@
 // project.js — 工程装载的输入：取源码与清单、工程自带场景、以及装载期的 LLM / 网络护栏 / 相机 / 蓝牙选项。
 
-import { replayModelFromSearch } from '/host/lib/caps/llm.mjs';
+import { LLM_MODES, replayModelFromSearch } from '/host/lib/caps/llm.mjs';
 import { cameraModeFromSearch, normalizeCameraMode } from '/host/lib/camera-mode.mjs';
 import { bluetoothModeFromSearch, normalizeBluetoothMode } from '/host/lib/bluetooth-mode.mjs';
 import { boot, esc, panes, write } from '/host/inklab/dom.js';
@@ -155,8 +155,8 @@ export async function resolveLlm(info) {
   const ov = state.llmOverride && typeof state.llmOverride === 'object' ? state.llmOverride : null;
   const asked = (ov && ov.mode) || q.get('llm');
   let mode = asked || (info.llm && info.llm.endpoint ? 'live' : 'off');
-  if (!['off', 'live', 'record', 'replay'].includes(mode)) {
-    boot(`不认识 llm=${esc(mode)}（只有 off/live/record/replay），按 off 处理`, 'warn');
+  if (!LLM_MODES.includes(mode)) {
+    boot(`不认识 llm=${esc(mode)}（只有 ${LLM_MODES.join('/')}），按 off 处理`, 'warn');
     mode = 'off';
   }
   if (mode === 'off') return { mode: 'off', opts: null, cassettePath: null };

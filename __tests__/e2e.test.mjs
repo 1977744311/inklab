@@ -10,7 +10,8 @@ import {
   shouldNavigateForScenario,
 } from '../lib/node/e2e.mjs';
 import { extractDevtoolsWsUrl } from '../lib/node/e2e-browser.mjs';
-import { hash16, stableStringify } from '../lib/caps/llm.mjs';
+import { LLM_MODES, hash16, stableStringify } from '../lib/caps/llm.mjs';
+import { LIGHTING_PROFILES, PREVIEW_MODES } from '../lib/lighting.mjs';
 
 test('Widget entry survives CLI parsing and construction of the scenario URL', () => {
   const widget = 'widgets/rank/index';
@@ -46,6 +47,16 @@ test('参数解析：场景可多次给也可逗号分隔，未知参数与坏 l
   assert.throws(() => parseE2eArgs(['--什么鬼']), /不认识的参数/);
   assert.throws(() => parseE2eArgs(['apps/x', '--llm', 'maybe']), /off\/live\/record\/replay/);
   assert.throws(() => parseE2eArgs(['apps/x', '--preview', 'fake']), /studio\/optical/);
+});
+
+test('参数解析：--llm / --preview / --lighting 认的取值就是各自权威列表里的，越界的报出全部合法值', () => {
+  for (const mode of LLM_MODES) assert.equal(parseE2eArgs(['apps/x', '--llm', mode]).llm, mode);
+  for (const { id } of PREVIEW_MODES) assert.equal(parseE2eArgs(['apps/x', '--preview', id]).preview, id);
+  for (const { id } of LIGHTING_PROFILES) assert.equal(parseE2eArgs(['apps/x', '--lighting', id]).lighting, id);
+  assert.throws(() => parseE2eArgs(['apps/x', '--llm', 'maybe']), /--llm 只能是 off\/live\/record\/replay，收到 maybe/);
+  assert.throws(() => parseE2eArgs(['apps/x', '--preview', 'fake']), /--preview 只能是 studio\/optical，收到 fake/);
+  assert.throws(() => parseE2eArgs(['apps/x', '--lighting', 'dusk']),
+    /--lighting 只能是 absolute-dark\/indoor-bright\/night-low-light，收到 dusk/);
 });
 
 test('DevTools 地址：从 Chrome stderr 里抠 ws url，抠不到返回 null', () => {

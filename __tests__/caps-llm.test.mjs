@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import {
   createLanguageModelCapabilities, normalizeRequestBody, cassetteKey, scrubVolatile,
-  OPENAI_CHAT_COMPLETIONS, REPLAY_ENDPOINT, API_KEY_ENV, replayModelFromSearch,
+  OPENAI_CHAT_COMPLETIONS, REPLAY_ENDPOINT, API_KEY_ENV, LLM_MODES, replayModelFromSearch,
 } from '../lib/caps/llm.mjs';
 import { makeResponse } from '../lib/caps/net.mjs';
 
@@ -13,6 +13,17 @@ test('整页场景隔离只从 URL 恢复 replay 录像 model，不覆盖 live/r
   assert.equal(replayModelFromSearch(search, 'replay'), 'inklab-cassette');
   assert.equal(replayModelFromSearch(search, 'live'), '');
   assert.equal(replayModelFromSearch(search, 'record'), '');
+});
+
+test('LLM 模式表：off 不装能力，其余三种由能力层认，写错当场报出合法值', () => {
+  assert.deepEqual([...LLM_MODES], ['off', 'live', 'record', 'replay']);
+  const opts = { endpoint: 'https://llm.test/v1/chat/completions', apiKey: 'k' };
+  for (const mode of LLM_MODES.filter((m) => m !== 'off')) {
+    assert.doesNotThrow(() => createLanguageModelCapabilities({ ...opts, mode }), mode);
+  }
+  for (const mode of ['off', 'bogus']) {
+    assert.throws(() => createLanguageModelCapabilities({ ...opts, mode }), /mode 只能是 live\/record\/replay，收到/);
+  }
 });
 
 // ── 测试替身 ────────────────────────────────────────────────────────────
