@@ -62,6 +62,16 @@ function rawUpload(url, headers, chunks = [], end = true) {
   });
 }
 
+test('设备序列号的文法：select 只认字母、数字与 . _ : -，1–128 个字符', async (t) => {
+  const { service } = await fixture(t);
+  for (const value of ['', 'a'.repeat(129), 'A B', 'A;reboot', 'A$(id)', 'A/B', 'A%1', '设备', 'A\n', 22, null, undefined, {}]) {
+    await assert.rejects(service.select(value), /无效设备序列号/, JSON.stringify(value) ?? 'undefined');
+  }
+  for (const value of ['Z', 'a.b_c:d-e', '192.168.1.5:5555', 'emulator-5554', 'a'.repeat(128)]) {
+    await assert.rejects(service.select(value), /设备未连接或尚未授权/, `${value}：文法合法，只是设备清单里没有`);
+  }
+});
+
 test('explicit selected device, fixed argv, and unmodified raw PNG evidence', async (t) => {
   const { service, calls } = await fixture(t);
   await assert.rejects(service.select('B'), /未连接|尚未授权/);

@@ -98,6 +98,17 @@ test('keepAwake：起投屏时立刻发一次亮屏键，之后每 8 秒一次�
   await shared.mirror.stop();
 });
 
+test('start 只收合法的设备序列号：字母、数字与 . _ : -，1–128 个字符', async () => {
+  for (const value of ['', 'a'.repeat(129), 'A B', 'A;reboot', 'A$(id)', 'A/B', 'A\n', '设备', 22, null, undefined, {}]) {
+    await assert.rejects(fixture().mirror.start(value), /invalid device serial/, String(value));
+  }
+  for (const value of ['Z', 'a.b_c:d-e', '192.168.1.5:5555', 'a'.repeat(128)]) {
+    const { mirror } = fixture();
+    assert.equal((await mirror.start(value)).serial, value);
+    await mirror.stop();
+  }
+});
+
 test('the viewer stream is an event stream: headers, then a state event, then frame events', async () => {
   const { mirror, children, res } = fixture();
   const start = await mirror.start('SN1');

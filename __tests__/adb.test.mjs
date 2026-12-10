@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adbBinary, adbScreencap, adbShell, isNetworkSerial, listAdbDevices, parseAdbDevices, soleDeviceSerial } from '../lib/node/adb.mjs';
+import { adbBinary, adbScreencap, adbShell, isAdbSerial, isNetworkSerial, listAdbDevices, parseAdbDevices, soleDeviceSerial } from '../lib/node/adb.mjs';
 
 const WIFI = '192.168.31.229:5555';
 const PNG_BYTES = Buffer.from([137, 80, 78, 71, 0, 255, 13, 10]);
@@ -58,6 +58,11 @@ test('adbScreencap：adb exec-out screencap -p 的原始字节，一个字节不
   assert.ok(Buffer.isBuffer(shot) && shot.equals(PNG_BYTES));
   assert.deepEqual([calls[0].bin, calls[0].args], [adbBinary(), ['-s', 'SN1', 'exec-out', 'screencap', '-p']]);
   assert.equal(calls[0].options.encoding, 'buffer');
+});
+
+test('isAdbSerial：字符串，字母、数字与 . _ : -，1–128 个字符；无线序列号都在这个文法里', () => {
+  for (const ok of ['Z', 'emulator-5554', 'a.b_c:d-e', WIFI, 'a'.repeat(128)]) assert.equal(isAdbSerial(ok), true, ok);
+  for (const bad of ['', 'a'.repeat(129), 'A B', 'A;reboot', 'A$(id)', 'A/B', 'A\n', '设备', 22, null, undefined, {}]) assert.equal(isAdbSerial(bad), false, String(bad));
 });
 
 test('同一台眼镜同时连着 USB 和 Wi-Fi：用 Wi-Fi；两台不同的设备就要 --serial', async () => {

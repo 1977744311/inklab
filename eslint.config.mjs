@@ -28,7 +28,7 @@ export default [
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    // 单一出处：本机状态放在哪、一条 lane 在盘上叫什么、adb 可执行文件怎么定、单次摘要怎么算、Host 头是不是回环名、文本 / JSON 回复与事件流（SSE）怎么写、按键的 Android 键码，只在定义它们的模块里写，别处 import
+    // 单一出处：本机状态放在哪、一条 lane 在盘上叫什么、adb 可执行文件怎么定、单次摘要怎么算、Host 头是不是回环名、文本 / JSON 回复与事件流（SSE）怎么写、按键的 Android 键码、设备序列号与 agentId 的文法，只在定义它们的模块里写，别处 import
     // （见 docs/architecture/map.md §5）。新增这类约束都加在这一个 no-restricted-syntax 里：同名规则后者整体覆盖前者。
     files: ['lib/**/*.mjs', 'host/**/*.js', 'bin/**/*.mjs', 'scenarios/**/*.mjs'],
     ignores: ['lib/node/paths.mjs', 'lib/runtime-lock.mjs', 'lib/node/adb.mjs', 'lib/node/hash.mjs', 'lib/node/loopback.mjs', 'lib/node/reply.mjs', 'lib/node/device-input.mjs'],
@@ -59,6 +59,14 @@ export default [
         {
           selector: "Literal[value=/input keyevent( |$)/], TemplateElement[value.cooked=/input keyevent( |$)/], ArrayExpression > Literal[value='input'] + Literal[value='keyevent']",
           message: '按键（Android 键码）用 lib/node/device-input.mjs 的 keyeventArgs() / keyeventCommand()：别手写 input keyevent 和键码。',
+        },
+        {
+          selector: 'Literal[regex.pattern=/0-9\\._:-/]',
+          message: '设备序列号的文法用 lib/node/adb.mjs 的 isAdbSerial()，别另写一份正则。',
+        },
+        {
+          selector: 'Literal[regex.pattern=/\\^develop/]',
+          message: 'agentId 的文法用 lib/node/device-agent.mjs 的 AGENT_ID_RE，别另写一份正则。',
         },
       ],
     },

@@ -168,6 +168,31 @@ test('inklab.config.json 的 device 段：校验 agentId 前缀与类型', async
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('agentId 的文法：读 inklab.config.json 与生成调试包认同一组 id', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'inklab-agent-id-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const cases = [
+    ['develop.rokid.inklab.demo', true], ['develop.rokid.a.b', true], ['develop.rokid.my-biz_2.app.v1', true],
+    ['develop.rokid.0x.9', true], ['develop.rokid.x.my_app-2.v1', true], [`develop.rokid.inklab.${'a'.repeat(101)}`, true],
+    [`develop.rokid.inklab.${'a'.repeat(102)}`, false], ['develop.rokid.single', false], ['develop.rokid..x', false],
+    ['develop.rokid.-x.y', false], ['develop.rokid.x._y', false], ['develop.rokid.x.Y', false], ['develop.rokid.X.y', false],
+    ['develop.rokid.xY.y', false], ['develop.rokid.x.yY', false], ['Develop.rokid.x.y', false], ['xdevelop.rokid.x.y', false], ['develop.rokid.x.y!', false], ['develop.rokid.x.y\n', false],
+    ['develop.rokid.x.y z', false], ['com.example.app', false], ['demo', false],
+  ];
+  for (const [agentId, ok] of cases) {
+    await writeFile(join(dir, 'inklab.config.json'), JSON.stringify({ device: { agentId } }));
+    const read = readAppConfig(dir);
+    const made = () => projectAgent({ appDir: '/x/app', device: { agentId } });
+    if (ok) {
+      assert.equal((await read).device.agentId, agentId, `读配置：${JSON.stringify(agentId)}`);
+      assert.equal(made().agentId, agentId, `生成调试包：${JSON.stringify(agentId)}`);
+    } else {
+      await assert.rejects(read, /device\.agentId 必须是 develop\.rokid\./, `读配置：${JSON.stringify(agentId)}`);
+      assert.throws(made, /调试包 agentId 必须是 develop\.rokid\./, `生成调试包：${JSON.stringify(agentId)}`);
+    }
+  }
+});
+
 test('固件回执解析：开发者接口（按括号配对，消息里带括号也不乱）、错误码、调试包清单', () => {
   assert.deepEqual(parseDevelopResult('Result: Bundle[{result_data={"errorCode":"","message":"a } ] b","ready":true}}]'),
     { errorCode: '', message: 'a } ] b', ready: true });
