@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  assertRuntimeId, compareEngineVersions, normalizeRuntimeRegistry, resolveRuntimeAliases, resolveRuntimeId,
-  runtimePlatform, selectRuntimeIds, runtimeDisplayVersion,
+  assertRuntimeId, compareEngineVersions, manifestRuntimeRegistry, normalizeRuntimeRegistry, resolveRuntimeAliases,
+  resolveRuntimeId, resolveRuntimeNames, runtimePlatform, selectRuntimeIds, runtimeDisplayVersion,
 } from '../lib/runtime-lock.mjs';
 
 const row = (id, version = '0.17.0') => ({
@@ -85,6 +85,35 @@ test('lane id 或通道名都能解析；认不出的返回 null', () => {
   assert.equal(resolveRuntimeId('studio', registry), null);
   assert.equal(resolveRuntimeId('craft-stable', registry), null);
   assert.equal(resolveRuntimeId('toString', registry), null, '原型上的名字不算通道名');
+});
+
+test('通道名指向的 lane 不在 registry.runtimes 里（本机没有缓存）就认不出，不会漏出一个用不了的 id', () => {
+  const registry = { runtimes: [{ id: 'a' }], aliases: { latest: 'a', daily: 'gone', studio: null } };
+  assert.equal(resolveRuntimeId('latest', registry), 'a');
+  assert.equal(resolveRuntimeId('daily', registry), null);
+  assert.equal(resolveRuntimeId('studio', registry), null);
+  assert.equal(resolveRuntimeId('custom', { runtimes: [{ id: 'a' }], aliases: { custom: 'a' } }), null, '只有 latest/daily/studio 是通道名');
+});
+
+test('一串名字（逗号串或数组）→ 保序去重的 lane id，认不出的原样进 missing；URL、e2e、matrix 共用这一条规则', () => {
+  const registry = normalizeRuntimeRegistry([lane('craft-0.18.0', '0.18.0', CRAFT), lane('npm-ink-0.20.0', '0.20.0', NPM)]);
+  assert.deepEqual(resolveRuntimeNames('latest, craft-0.18.0 ,latest,studio,nope,', registry), {
+    ids: ['npm-ink-0.20.0', 'craft-0.18.0'], missing: ['studio', 'nope'],
+  });
+  assert.deepEqual(resolveRuntimeNames(['craft-0.18.0', 'craft-0.18.0'], registry), { ids: ['craft-0.18.0'], missing: [] });
+  for (const nothing of ['', null, undefined, [], ' , ']) {
+    assert.deepEqual(resolveRuntimeNames(nothing, registry), { ids: [], missing: [] });
+  }
+});
+
+test('manifest 里的运行时信息 → 只含本机可用 lane 的 registry；没有信息时是空的', () => {
+  const info = {
+    runtimeDefault: 'a', runtimeAliases: { latest: 'a', daily: 'a', studio: null },
+    runtimes: [{ id: 'a', available: true }, { id: 'b', available: false }, { id: 'c', available: true }],
+  };
+  assert.deepEqual(manifestRuntimeRegistry(info), { default: 'a', aliases: info.runtimeAliases, runtimes: [info.runtimes[0], info.runtimes[2]] });
+  assert.deepEqual(manifestRuntimeRegistry(undefined), { default: null, aliases: {}, runtimes: [] });
+  assert.deepEqual(resolveRuntimeNames('b,latest', manifestRuntimeRegistry(info)), { ids: ['a'], missing: ['b'] }, '不可用的 lane 当不存在');
 });
 
 test('URL 可多选 lane（也可写通道名），自动去重/过滤并回退默认', () => {

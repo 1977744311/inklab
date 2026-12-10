@@ -19,7 +19,7 @@
 | T-012 | ADB / FFMPEG 可执行文件路径解析 11 处各自读 `process.env.ADB`，执行选项（timeout/maxBuffer）各写各的 | `rg -n "process\.env\.(ADB\|FFMPEG)" lib` | H | M | todo |
 | T-013 | 目录遍历 `walk` 有 3 份（serve 的一份已无人用） | `rg -n "function walk" lib` | L | L | todo |
 | T-014 | 本机状态路径（`ROOT`、`runtimes.lock.json`、`.engine`、`llm.local.json`、`.runs`）在 serve/fetch-engine/matrix/device-e2e 各拼一次；cacheDir 越界检查两份；引擎产物文件名 `ink-glue.js`/`engine.wasm` 散落 6 处（含宿主 URL） | `rg -n "runtimes\.lock\.json\|ink-glue\.js\|engine\.wasm" lib host` | H | M | done（B04：`paths.mjs`、`engine-store.mjs`、`LANE_FILES`，ADR-0003） |
-| T-015 | 「请求的运行时 → lane」有 3–4 套实现（`resolveRuntimeId`/`selectRuntimeIds`/`e2e.resolveRequestedRuntimes`/`matrix`），优先级规则散在 serve/e2e/matrix | `rg -n "resolveRuntimeId\|selectRuntimeIds\|resolveRequestedRuntimes"` | H | M | todo |
+| T-015 | 「请求的运行时 → lane」有 3–4 套实现（`resolveRuntimeId`/`selectRuntimeIds`/`e2e.resolveRequestedRuntimes`/`matrix`），另有 5 处各自从 manifest 里滤「本机可用的 lane」 | `rg -n "resolveRuntimeId\|selectRuntimeIds\|resolveRequestedRuntimes"` | H | M | done（B05：`resolveRuntimeNames`、`manifestRuntimeRegistry`；matrix 与其余入口「按整份清单 / 按本机可用」的差别仍是 Q-006） |
 | T-016 | 多玩家个数 `player-count` 在宿主 5 处各自从 `location.search` 解析 | `rg -n "player-count" host` | M | L | todo |
 | T-017 | 工作台 URL 参数名/规范化/构造分散：宿主各处 `URLSearchParams`、`e2e.buildPageUrl`、`workbench-modes.js` 的转发白名单（已与实际读取方漂移） | `rg -n "searchParams\|URLSearchParams" host lib` | H | M | todo |
 | T-018 | 命令行解析有 5 套手写循环；`--allow-external`/`--players`/`--scenario`/`--runtime`/`--llm` 语义复制粘贴 | `rg -n "function parse(E2e\|Matrix\|Device)?Args" lib` | H | M | todo |

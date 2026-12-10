@@ -56,3 +56,10 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 - 迁移并删除旧实现：serve、fetch-engine、npm-engine、matrix、device-e2e、engine-update 全部改走新模块；`cache-path.mjs`、`runtime-lock-file.mjs` 并入后删除；fetch-engine 里的 `verifyCachedRuntime`、`writeLock`、两份内联的 glue/wasm 写盘与 serve 里的 cacheDir 越界检查各只剩一份。`lib/node` 里 `ROOT` 的推算由 5 处降为 1 处（`scripts/install-cli.mjs` 属于不依赖仓库内模块的独立层，保留自己的）。
 - 防回归：`engine-store.test.mjs`（`laneRoot` 越界检查此前无测试）；`local-state.test.mjs` 让 git 核对 `paths.mjs` 的每处本机状态都被忽略；ESLint 禁止别处写 `runtimes.lock.json` / `llm.local.json` / lane 文件名字面量（含模板字符串里的 URL 尾巴）。三条都做过变异验证。
 - 验证：`npm test` 607 通过、`npm run lint` 干净、`npm run e2e -- fixtures/cap-probe-app --scenario smoke` 通过、`inklab-engine --list/--check` 正常。
+
+### B05 · 「名字 → lane」只有一套认法（T-015）
+
+- `lib/runtime-lock.mjs` 新增 `resolveRuntimeNames`（一串 lane id / 通道名 → 保序去重的 `ids` 与 `missing`）与 `manifestRuntimeRegistry`（`/api/manifest` 的运行时信息 → 只含本机可用 lane 的注册表）；`resolveRuntimeId` 加上「通道名指向的 lane 必须在 `runtimes` 里」的校验（原来 `selectRuntimeIds` 与 e2e 各自带着这个校验，`resolveRuntimeId` 没有）。
+- 迁移并删除旧实现：`selectRuntimeIds`（宿主 URL 入口）、e2e `resolveRequestedRuntimes`、matrix `--runtime` 保留各自入口语义（URL 参数 + 默认 lane、e2e 默认 lane + 报错口径、matrix 整份清单），但原先各写一遍的「id 或通道名 → id、去重、认不出的单列」「从 manifest 滤可用 lane」已收敛到这两个函数；删除宿主 `stage.js` 的 `runtimeRegistryOf` 与 `selectedRuntimeRows`、e2e `runtimeLocks` 里手写的「滤 available」。
+- 防回归：`runtime-lock.test.mjs` 新增三条（通道名目标不在 runtimes、名字串解析的顺序/去重/空白/数组、manifest 注册表）；e2e 端到端核对过 `--runtime latest,daily`（折叠成一条）与 `--runtime nope,studio`（只报 `nope`）。
+- 验证：`npm test` 610 通过、`npm run lint` 干净、e2e smoke 通过。

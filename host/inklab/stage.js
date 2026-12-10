@@ -7,7 +7,7 @@ import { CAMERA_MODES, hostCapabilitiesForCameraMode } from '/host/lib/camera-mo
 import { createComputerCameraTakePhoto } from '/host/lib/browser-camera.mjs';
 import { createDriver } from '/host/lib/driver.mjs';
 import { readProjectFile } from '/host/lib/project-file.mjs';
-import { runtimeDisplayVersion, selectRuntimeIds } from '/host/lib/runtime-lock.mjs';
+import { manifestRuntimeRegistry, runtimeDisplayVersion, selectRuntimeIds } from '/host/lib/runtime-lock.mjs';
 import {
   LIGHTING_PROFILES, lightingProfile, normalizeLightingProfile, normalizePreviewMode, paintPreviewFrame,
   PREVIEW_MODES, previewGeometry, previewMode,
@@ -27,11 +27,6 @@ import { netGuardEnabled } from '/host/inklab/project.js';
 // 游离节点永远收不到键盘事件——指针/滚轮那部分照常生效。
 const keyboardSink = document.createElement('div');
 
-function runtimeRegistryOf(info) {
-  const runtimes = (info?.runtimes || []).filter((runtime) => runtime.available);
-  return { default: info?.runtimeDefault, aliases: info?.runtimeAliases || {}, runtimes };
-}
-
 export function renderRuntimePicker(info) {
   const host = $('runtime-picks');
   const all = info?.runtimes || [];
@@ -40,7 +35,7 @@ export function renderRuntimePicker(info) {
   if (host.dataset.signature === signature) return;
   const initial = previous.size
     ? [...previous]
-    : selectRuntimeIds(location.search, runtimeRegistryOf(info), { max: 4 });
+    : selectRuntimeIds(location.search, manifestRuntimeRegistry(info), { max: 4 });
   host.innerHTML = all.map((runtime) => {
     const version = runtimeDisplayVersion(runtime);
     const checked = runtime.available && initial.includes(runtime.id) ? ' checked' : '';
@@ -71,11 +66,11 @@ export function refreshRuntimeSummary() {
 
 export function selectedRuntimeRows(info) {
   const checked = new Set([...$('runtime-picks').querySelectorAll('input:checked')].map((input) => input.value));
-  let rows = (info?.runtimes || []).filter((runtime) => runtime.available && checked.has(runtime.id));
+  const registry = manifestRuntimeRegistry(info);
+  let rows = registry.runtimes.filter((runtime) => checked.has(runtime.id));
   if (new URLSearchParams(location.search).has('player')) rows = rows.slice(0, 1);
   if (rows.length) return rows;
-  const fallback = (info?.runtimes || []).find((runtime) => runtime.available && runtime.id === info.runtimeDefault)
-    || (info?.runtimes || []).find((runtime) => runtime.available);
+  const fallback = registry.runtimes.find((runtime) => runtime.id === registry.default) || registry.runtimes[0];
   return fallback ? [fallback] : [];
 }
 
