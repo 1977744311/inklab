@@ -16,6 +16,9 @@ let upstream;
 let lab;
 const upstreamHits = [];
 
+// 一次性的文本回复（403/404/400/500/502/503）都该是这个类型，没有例外。
+const TEXT = 'text/plain; charset=utf-8';
+
 /** 发真 HTTP；node:http 允许自己指定 Host，fetch 不行，而伪造 Host 正是这里要测的。 */
 function request({ port = lab.port, method = 'GET', path = '/', headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
@@ -198,10 +201,101 @@ test('请求处理里抛错只让这一个请求失败，服务不退出', async
     await writeFile(aix, 'not a zip');
     const bad = await request({ port: second.port, path: '/api/manifest' });
     assert.equal(bad.status, 500);
+    assert.equal(bad.headers['content-type'], TEXT);
     assert.equal(bad.body, 'internal error', '响应里不带内部细节（可能含本机路径）');
     assert.ok(lines.some((l) => l.includes('请求失败') && l.includes('/api/manifest')), '细节进日志');
     assert.equal((await request({ port: second.port, path: '/' })).status, 200, '出错之后服务还在');
   } finally {
     await second.close();
+  }
+});
+
+// 这些文本回复散在 serve / serve-static / serve-llm 里，状态码、类型与响应体是页面和脚本读得到的契约，按字节钉住。
+test('一次性的文本回复：状态码、content-type、响应体', async () => {
+  const cross = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'no-cors' };
+  const foreignLlm = { origin: 'https://evil.example', 'content-type': 'application/json' };
+  const cases = [
+    ['非本机 Host', { path: '/', headers: { host: `evil.example:${lab.port}` } }, 403, TEXT, 'forbidden: host'],
+    ['跨站子资源', { path: '/app/app.json', headers: cross }, 403, TEXT, 'forbidden: cross-site'],
+    ['转发路由的 Origin', { method: 'POST', path: '/llm/chat/completions', headers: foreignLlm, body: '{}' }, 403, TEXT, 'forbidden: origin'],
+    ['没有这条路由', { path: '/nope' }, 404, TEXT, 'not found'],
+    ['工程里没有这个文件', { path: '/app/nope.js' }, 404, TEXT, 'not found'],
+    ['宿主里没有这个文件', { path: '/host/nope.js' }, 404, TEXT, 'not found'],
+    ['没有这条 lane', { path: '/runtimes/nope/engine.wasm' }, 404, TEXT, 'runtime not available'],
+    ['lane 路径越界', { path: '/runtimes/stub/%E0%A4%A' }, 403, TEXT, 'forbidden'],
+    ['宿主路径越界', { path: '/host/%' }, 403, TEXT, 'forbidden'],
+    ['lib/node 不下发', { path: '/host/lib/node/serve.mjs' }, 404, TEXT, 'not found'],
+  ];
+  for (const [label, opts, status, type, body] of cases) {
+    const r = await request(opts);
+    assert.deepEqual([r.status, r.headers['content-type'], r.body], [status, type, body], label);
+  }
+  const players = await request({ path: '/?players=9' });
+  assert.deepEqual([players.status, players.headers['content-type']], [400, TEXT]);
+  assert.match(players.body, /1–6/, '说清楚合法范围');
+});
+
+test('LLM 转发路由答不了：没配置 503、上游连不上 502，都是文本；有 Origin 才带 CORS 头', async () => {
+  const dead = http.createServer();
+  await new Promise((r) => { dead.listen(0, '127.0.0.1', r); });
+  const deadPort = dead.address().port;
+  await new Promise((r) => { dead.close(r); });
+  const cases = [
+    [{}, 503, /^LLM 未配置$/],
+    [{ INKLAB_LLM_ENDPOINT: `http://127.0.0.1:${deadPort}/v1/chat/completions` }, 502, /^LLM 上游失败：/],
+  ];
+  for (const [env, status, body] of cases) {
+    const server = await serve.createInkLabServer({ input: sandbox.appDir, port: 0, env, log: () => {} });
+    try {
+      const post = (headers) => request({
+        port: server.port, method: 'POST', path: '/llm/chat/completions', body: '{}',
+        headers: { 'content-type': 'application/json', ...headers },
+      });
+      const origin = `http://127.0.0.1:${server.port}`;
+      const browser = await post({ host: `localhost:${server.port}`, origin });
+      assert.deepEqual([browser.status, browser.headers['content-type']], [status, TEXT]);
+      assert.match(browser.body, body);
+      assert.deepEqual(
+        ['access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers', 'vary']
+          .map((name) => browser.headers[name]),
+        [origin, 'POST, OPTIONS', 'authorization, content-type', 'origin'],
+      );
+      const curl = await post({});
+      assert.deepEqual([curl.status, curl.headers['content-type']], [status, TEXT]);
+      assert.match(curl.body, body);
+      assert.equal(curl.headers['access-control-allow-origin'], undefined, '没有 Origin 的客户端不归 CORS 管');
+    } finally {
+      await server.close();
+    }
+  }
+});
+
+test('响应头已经发出去之后出错：状态码改不了，只能把这条响应收尾', async () => {
+  // 假上游先回 200 和一段流、再把连接掐断：转发到一半失败。
+  const broken = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('data: partial\n\n');
+      setTimeout(() => res.socket.destroy(), 30);
+    });
+  });
+  await new Promise((r) => { broken.listen(0, '127.0.0.1', r); });
+  const lines = [];
+  const server = await serve.createInkLabServer({
+    input: sandbox.appDir, port: 0, log: (l) => lines.push(l),
+    env: { INKLAB_LLM_ENDPOINT: `http://127.0.0.1:${broken.address().port}/v1/chat/completions` },
+  });
+  try {
+    const r = await request({
+      port: server.port, method: 'POST', path: '/llm/chat/completions', headers: { 'content-type': 'application/json' }, body: '{}',
+    });
+    assert.equal(r.status, 200, '已经发出去的状态码改不了');
+    assert.equal(r.body, 'data: partial\n\ninternal error', '已转发的部分原样保留，末尾补一句 internal error 收尾');
+    assert.ok(lines.some((l) => l.includes('请求失败') && l.includes('/llm/chat/completions')), '细节进日志');
+    assert.equal((await request({ port: server.port, path: '/' })).status, 200, '出错之后服务还在');
+  } finally {
+    await server.close();
+    await new Promise((r) => { broken.close(r); });
   }
 });

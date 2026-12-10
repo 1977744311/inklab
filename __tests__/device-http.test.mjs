@@ -30,6 +30,7 @@ function fakeService() {
     enable: method('enable'), select: method('select'), acquire: method('acquire'), release: method('release'),
     manual: method('manual'), push: method('push'), open: method('open'), exit: method('exit'),
     setAutoPush: method('setAutoPush'), screenshot: method('screenshot'), startRun: method('startRun'), cancel: method('cancel'),
+    saveRecording: method('saveRecording'),
     logs: { subscribe: stream('logs.subscribe') },
     imu: {
       status: method('imu.status'), setMode: method('imu.setMode'), listen: method('imu.listen'), save: method('imu.save'),
@@ -223,4 +224,34 @@ test('错误映射：服务抛的 statusCode 原样回，没有就是 400；不�
     assert.deepEqual([response.status, response.json], [405, { error: 'method not allowed' }], method);
   }
   assert.equal((await call(base, { method: 'PUT', path: '/api/device/enable' })).status, 403, '没令牌先 403，不泄露路由');
+});
+
+test('JSON 回复：成功与各类错误都是 application/json 且不缓存', async (t) => {
+  const base = await withHandler(t);
+  const replies = [
+    ['成功', 200, await call(base, { path: '/api/device/status' })],
+    ['非本机 Host', 403, await call(base, { path: '/api/device/status', headers: { Host: 'rebound.invalid:8790' } })],
+    ['令牌无效', 403, await call(base, { path: '/api/device/agents' })],
+    ['素材不存在', 404, await call(base, { path: '/api/device/artifact/nope' })],
+    ['不认识的路由', 404, await post(base, 'nope', {})],
+    ['方法不允许', 405, await call(base, { method: 'PUT', path: '/api/device/enable', headers: auth })],
+    ['请求体不合法', 400, await call(base, { method: 'POST', path: '/api/device/enable', headers: { 'content-type': 'text/plain', ...auth }, body: '{}' })],
+    ['服务抛的状态码', 409, await post(base, 'command', { command: 'key', value: 'conflict' })],
+    ['录像上传', 201, await call(base, { method: 'POST', path: '/api/device/recording', headers: { 'content-type': 'video/mp4', ...auth }, body: Buffer.from('mp4') })],
+  ];
+  for (const [label, status, response] of replies) {
+    assert.equal(response.status, status, label);
+    assert.deepEqual([response.headers['content-type'], response.headers['cache-control']], ['application/json; charset=utf-8', 'no-store'], label);
+    assert.notEqual(response.json, null, label);
+  }
+});
+
+test('出错时连接已经断了：不再往里写', async () => {
+  const { service } = fakeService();
+  service.status = () => { throw new Error('boom'); };
+  const writes = [];
+  const res = { destroyed: true, setHeader() {}, writeHead: (...args) => writes.push(args), end: (...args) => writes.push(args) };
+  const req = { method: 'GET', headers: { host: '127.0.0.1:8790' } };
+  assert.equal(await createDeviceHandler(service)(req, res, new URL('http://127.0.0.1:8790/api/device/status')), true);
+  assert.deepEqual(writes, []);
 });
