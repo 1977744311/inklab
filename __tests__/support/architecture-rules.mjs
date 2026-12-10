@@ -86,6 +86,39 @@ export function danglingImports(modules) {
   return found;
 }
 
+/** 模块 file 对外的全部名字：自己的导出，加上 `export * from` 转出的（默认导出不经 `export *` 转出）。 */
+function exportedNames(modules, file, seen = new Set()) {
+  if (seen.has(file)) return new Set();
+  seen.add(file);
+  const mod = modules.get(file);
+  const names = new Set(mod.exports);
+  for (const target of mod.reexportAll) {
+    if (!modules.has(target)) continue;
+    for (const name of exportedNames(modules, target, seen)) if (name !== 'default') names.add(name);
+  }
+  return names;
+}
+
+/**
+ * 命名导入在目标模块里找不到。浏览器按名字链接模块，缺一个名字整张模块图就装不起来（SyntaxError）；
+ * 而 host/ 下的模块一导入就读 DOM、Node 里装载不了，这类错只有真浏览器的 e2e 才暴露。
+ * 只看静态 import 与 `export … from`。动态 import 取不到名字得到的是 undefined，不是链接错误，
+ * 而读 `import()` 结果的写法里「可选探测」与「写错了」分不开，不在检查范围。
+ * 也不查两条 `export *` 带来同名不同绑定的冲突（同样是链接错误）：产品代码里没人用 `export *`。
+ * 默认导入与命名空间同写的 `import d, * as ns from …` 整条边按命名空间算、不查 `d`：仓库里没有这种写法。
+ */
+export function missingNamedImports(modules) {
+  const found = [];
+  for (const m of modules.values()) {
+    for (const edge of m.imports) {
+      if (edge.kind === 'dynamic' || edge.names === '*' || !edge.target || !modules.has(edge.target)) continue;
+      const have = exportedNames(modules, edge.target);
+      for (const name of edge.names) if (!have.has(name)) found.push(`${m.file} → ${edge.target}#${name}`);
+    }
+  }
+  return found;
+}
+
 /** 违反依赖方向的边，以及没登记的区域。 */
 export function layerViolations(modules) {
   const found = [];

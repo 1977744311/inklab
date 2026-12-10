@@ -9,7 +9,8 @@ import { extname, join, relative } from 'node:path';
 import { ROOT, isLocalState, listFiles } from './support/sources.mjs';
 import { scanRepo, findCycles, resolveSpecifier } from './support/module-graph.mjs';
 import {
-  danglingImports, layerViolations, browserViolations, nonBuiltinImports, orphanModules, unusedExports, missingPublicSurface,
+  danglingImports, missingNamedImports, layerViolations, browserViolations, nonBuiltinImports, orphanModules, unusedExports,
+  missingPublicSurface,
 } from './support/architecture-rules.mjs';
 
 const repo = scanRepo();
@@ -49,6 +50,10 @@ test('仓库内的每个 import 都能解析到一个文件', async () => {
   const modules = await repo;
   assert.ok(modules.size > 100, `扫描到的模块太少（${modules.size}），目录结构变了？`);
   assert.deepEqual(danglingImports(modules), []);
+});
+
+test('每个命名导入都对得上目标模块的导出：缺一个名字，浏览器里整张模块图就装不起来', async () => {
+  assert.deepEqual(missingNamedImports(await repo), []);
 });
 
 test('模块之间没有循环依赖（静态、动态 import 都算）', async () => {

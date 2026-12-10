@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 
 import { parseModule } from './support/module-graph.mjs';
 import {
-  danglingImports, layerViolations, browserViolations, nonBuiltinImports, orphanModules, unusedExports, missingPublicSurface,
+  danglingImports, missingNamedImports, layerViolations, browserViolations, nonBuiltinImports, orphanModules, unusedExports,
+  missingPublicSurface,
 } from './support/architecture-rules.mjs';
 
 /** { 路径: 源码 } → 模块图。 */
@@ -18,6 +19,45 @@ test('悬空 import：指向不存在的文件才算，外部模块与登记过�
     'lib/device-imu/shim.js': "import config from './imu-config.js';",
   });
   assert.deepEqual(danglingImports(modules), ['lib/a.mjs -> ./missing.mjs']);
+});
+
+test('命名导入：目标没导出这个名字才算（含 default 与 re-export）；`export *` 转出的算有、默认导出不经它转出；命名空间 import、动态 import、外部模块不查', () => {
+  const modules = graph({
+    'lib/a.mjs': 'export const x = 1; export function f() {} export default function d() {} const hidden = 1; export { hidden as shown };',
+    'lib/barrel.mjs': "export * from './a.mjs'; export * as ns from './a.mjs'; export { x as renamed } from './a.mjs';",
+    'lib/more.mjs': 'export const extra = 1;',
+    'lib/twin.mjs': "export * from './a.mjs'; export * from './more.mjs';",
+    'lib/empty.mjs': '',
+    'lib/loop1.mjs': "export * from './loop2.mjs'; export const one = 1;",
+    'lib/loop2.mjs': "export * from './loop1.mjs'; export const two = 2;",
+    'lib/ok.mjs': [
+      "import d, { x, f, shown, default as again } from './a.mjs';",
+      "import { x as alias, f as viaBarrel, ns, renamed } from './barrel.mjs';",
+      "import { one, two } from './loop1.mjs';",
+      "import { x as fromFirstStar, extra } from './twin.mjs';",
+      "import * as everything from './a.mjs';",
+      "const { missingButDynamic } = await import('./a.mjs');",
+      "import { fromOutside } from 'node:fs'; import { fromApp } from '/app/x.mjs'; import { notInGraph } from './nowhere.mjs';",
+    ].join('\n'),
+    'lib/bad.mjs': [
+      "import { gone, x } from './a.mjs';",
+      "import { f, secondGone } from './a.mjs';",
+      "import { shownn } from './a.mjs';",
+      "import wanted from './barrel.mjs';",
+      "export { alsoGone } from './a.mjs';",
+      "import { three } from './loop2.mjs';",
+      "import { nothing } from './empty.mjs';",
+    ].join('\n'),
+  });
+  assert.deepEqual(missingNamedImports(modules).sort(), [
+    'lib/bad.mjs → lib/a.mjs#alsoGone',
+    'lib/bad.mjs → lib/a.mjs#gone',
+    'lib/bad.mjs → lib/a.mjs#secondGone',
+    'lib/bad.mjs → lib/a.mjs#shownn',
+    'lib/bad.mjs → lib/barrel.mjs#default',
+    'lib/bad.mjs → lib/empty.mjs#nothing',
+    'lib/bad.mjs → lib/loop2.mjs#three',
+  ]);
 });
 
 test('依赖方向：lib 不许依赖 lib/node，host 不许依赖 lib/node，产品代码不许依赖测试', () => {
