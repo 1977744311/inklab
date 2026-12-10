@@ -101,14 +101,14 @@ p { margin: 0; }
   aspect-ratio: 3 / 4;
   overflow: hidden;
   border-radius: 8px;
-  background: #000;
-  box-shadow: 0 8px 26px rgba(0, 0, 0, .18);
+  background: var(--screen-black);
+  box-shadow: var(--screen-shadow);
 }
 .frame img, .frame canvas { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
 .frame img { display: none; }
 .frame canvas { display: block; }
-#empty { max-width: 24ch; padding: 12px; color: #a7b4ae; font-size: 12.5px; text-align: center; }
-#simulator-frame { display: block; width: 100%; height: auto; aspect-ratio: 480 / 352; border: 0; background: #000; }
+#empty { max-width: 24ch; padding: 12px; color: var(--screen-text); font-size: 12.5px; text-align: center; }
+#simulator-frame { display: block; width: 100%; height: auto; aspect-ratio: 480 / 352; border: 0; background: var(--screen-black); }
 
 .preview-controls { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 12px 12px; }
 .gesture-pad { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
@@ -186,7 +186,7 @@ pre, #report-location { white-space: pre-wrap; overflow-wrap: anywhere; }
 .step.failed { color: var(--err); }
 .step small { display: block; }
 .shots { display: flex; gap: 6px; overflow: auto; }
-.shots img { width: auto; height: 90px; border-radius: 5px; background: #000; cursor: pointer; }
+.shots img { width: auto; height: 90px; border-radius: 5px; background: var(--screen-black); cursor: pointer; }
 .shots:empty, #report-location:empty { display: none; }
 
 /* ── 响应式 ───────────────────────────────────────────────────────────── */

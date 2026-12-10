@@ -32,6 +32,7 @@
 | T-025 | 同一语义的小重复：`GRAVITY`/`9.81`、JPEG mime、`SENSOR_NAMES` 与 `TRACE_SENSORS`、`camera-mode`/`bluetooth-mode` 的 normalize 同形 | `rg -n "9\.81\|image/jpeg"` | L | L | done（B10/B11：`SENSOR_NAMES`（原 `TRACE_SENSORS` 与之逐项相同）与 `GRAVITY`（三处各写各的）都进 `caps/contract.mjs`；页面里预览/光照/相机/蓝牙/IMU 模式与传感器名下拉由 `host-markup.test.mjs` 对账；JPEG mime 与两个模式模块的同形 normalize 不合并，见 D-010） |
 | T-026 | 长按镜腿有两份实现（`driver.mjs` 虚拟时钟 / `host/inklab/input.js` 真实时钟） | `rg -n "longPress" lib host` | M | M | drop（D-012） |
 | T-052 | 「Host 头是不是回环名」有三份各写各的：serve 的入口校验（端口可有可无、不分大小写）、真机 HTTP 面与 IMU 实时通道 upgrade（各自一份更严的正则：必须带端口、区分大小写）。同一台服务上，`Host: localhost` 能取 manifest，却取不了 `/api/device/status`；这是 DNS 重绑定的防线，不该有三种口径 | `rg -n "localhost" lib/node` | M | L | done（B14：`lib/node/loopback.mjs` 的 `isLoopbackHost` 一份，三处共用；ESLint 禁止别处再写含 `localhost` 的正则字面量。真机两处随之放宽到与主服务一致：带不带端口、大小写都认——放进来的仍只有两个回环名；真机 HTTP 面前面还有 serve 的这道校验，IMU 实时通道的 upgrade 不经 serve 的入口校验、这是它唯一的一层。浏览器在默认端口上发的 Host 不带端口，此前真机接口会拒掉它） |
+| T-053 | 样式里写死的颜色：`theme.css` 头注释写着「颜色只在这里定义；页面样式只引用变量」，实际 `device.css`/`simulator.css` 有 11 处 `#000`、`#a7b4ae` 与两份相同的 `rgba(0,0,0,.18)` 阴影，没有任何东西守着这条规则 | `rg -n "#[0-9a-fA-F]{3,8}\b\|rgba?\(" host --glob '*.css'` | M | L | done（B16：`--screen-black`/`--screen-text`/`--screen-shadow` 三个与主题无关的令牌收进 `theme.css`，两份样式表迁完、零字面量；`design-tokens.test.mjs` 守「`theme.css` 之外没有颜色字面量」与「每个 `var(--x)` 都有人声明」。真浏览器里 4 种页面 × 浅/深两套主题共 2 362 条元素记录的计算样式改动前后逐项相同） |
 | T-027 | 宿主大文件：`console.js`（传感器/蓝牙块）、`stage.js`（`bootStage`）、`device.js`（hybrid 块） | 见 map.md | M | M | todo |
 
 ## 二、可执行约束（Enforceable Architecture）
@@ -55,7 +56,7 @@
 
 | ID | 事项 | 为什么不能自己定 |
 | --- | --- | --- |
-| Q-001 | `players.html`（多玩家网格）不加载 `theme-init.js`/`theme.css`，忽略用户的浅色/深色偏好，`players.css` 自带一套暗色硬编码 | 属于可见外观变化 |
+| Q-001 | `players.html`（多玩家网格）不加载 `theme-init.js`/`theme.css`，忽略用户的浅色/深色偏好，`players.css` 自带一套暗色硬编码（15 处）；`workbench-modes.css` 为这个页面给 `var()` 留了暗色回退值（9 处） | 属于可见外观变化。确认后让它加载 `theme.css` 并清空 `design-tokens.test.mjs` 的 `UNTHEMED_PAGE_COLORS`（守卫已按文件登记了这 24 处，只许减不许增） |
 | Q-002 | 切换「模拟器/真机/并排」时只转发 `PAGE_PARAMS` 里 `forward: true` 的参数（`lib/page-params.mjs`），丢失 `widget`（预览入口）；`player`/`player-count`/`embedded` 是座位身份，不带是对的，`runtime` 其实在转发之列 | 要不要带 `widget`：把登记表里它的 `forward` 翻成 `true` 即可，但这是可见的导航行为变化（倾向视为缺陷，需确认丢参是否有意） |
 | Q-003 | `inklab-device <app> --scenario` 在代码里强制 `--serial`，`docs/device.md` 写「只有一副眼镜可省略」 | 要改代码还是改文档，取决于期望行为 |
 | Q-004 | `inklab`（serve）把未知 `--xxx` 当位置参数静默吞掉，`inklab-e2e`/`inklab-matrix` 会报错退出 | 统一会改变 CLI 行为/退出码 |
