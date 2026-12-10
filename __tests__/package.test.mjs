@@ -11,6 +11,13 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
+test('零运行时依赖：package.json 不声明任何依赖字段（devDependencies 只给开发用）', async () => {
+  const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
+  for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies', 'bundleDependencies', 'bundledDependencies']) {
+    assert.equal(pkg[field], undefined, `${field} 不许出现：InkLab 随包只带自己的代码，装上就能跑`);
+  }
+});
+
 test('npm pack 只带该带的：跑过 e2e 的残留、引擎二进制、本机配置都进不了包', async (t) => {
   const probe = spawnSync('npm', ['--version'], { encoding: 'utf8' });
   if (probe.error || probe.status !== 0) { t.skip('找不到 npm，跳过打包检查'); return; }

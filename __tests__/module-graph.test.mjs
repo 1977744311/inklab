@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { join } from 'node:path';
 
-import { parseModule, resolveSpecifier, findCycles, reachableFrom, areaOf } from './support/module-graph.mjs';
+import { parseModule, resolveSpecifier, findCycles, reachableFrom, areaOf, objectLiteralKeys } from './support/module-graph.mjs';
 import { ROOT, isLocalState } from './support/sources.mjs';
 
 const parse = (source, file = 'lib/x.mjs') => parseModule(file, source);
@@ -144,6 +144,15 @@ test('可达性：沿任意依赖边，入口自己也算', () => {
   const modules = new Map(Object.entries({ entry: ['a'], a: ['b'], b: [], orphan: ['a'] })
     .map(([file, deps]) => [file, { imports: deps.map((target) => ({ target })), reexportAll: [] }]));
   assert.deepEqual([...reachableFrom(modules, ['entry'])].sort(), ['a', 'b', 'entry']);
+});
+
+test('对象字面量的键：含 getter、方法、简写与字符串键；没找到为 null；展开与计算键读不出完整键集，直接报错', () => {
+  const variable = (name) => (node) => (node.type === 'VariableDeclarator' && node.id.name === name ? node.init : null);
+  const source = "const a = { x: 1, y() {}, get z() { return 1; }, w, 'q-r': 2 }; const b = { ...a }; const c = { [w]: 1 };";
+  assert.deepEqual(objectLiteralKeys(source, variable('a')), ['x', 'y', 'z', 'w', 'q-r']);
+  assert.equal(objectLiteralKeys(source, variable('missing')), null);
+  assert.throws(() => objectLiteralKeys(source, variable('b')), /展开或计算键/);
+  assert.throws(() => objectLiteralKeys(source, variable('c')), /展开或计算键/);
 });
 
 test('区域划分', () => {

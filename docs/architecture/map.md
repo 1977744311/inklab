@@ -97,9 +97,12 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 
 | 测试 | 固化的规则 |
 | --- | --- |
-| `architecture.test.mjs` | 文本源码无 NUL；每个 import 可解析；全仓库无环；依赖方向（`LAYERS`）；浏览器侧不碰 Node 内置/包名/`Buffer`/`process`；每个产品模块可从入口到达 |
+| `architecture.test.mjs` | 文本源码无 NUL；每个 import 可解析；全仓库无环；依赖方向（`LAYERS`）；浏览器侧不碰 Node 内置/包名/`Buffer`/`process`；Node 侧只 import `node:` 内置与仓库内文件（零运行时依赖）；每个产品模块可从入口到达 |
 | `architecture-rules.test.mjs`、`module-graph.test.mjs` | 上面规则与 AST 扫描器本身的自测（合成小图） |
-| `local-state.test.mjs`、`package.test.mjs` | 本机状态不入库、不进 npm 包；`paths.mjs` 里定义的每一处本机状态都被 `.gitignore` 挡住 |
+| `local-state.test.mjs`、`package.test.mjs` | 本机状态不入库、不进 npm 包；`paths.mjs` 里定义的每一处本机状态都被 `.gitignore` 挡住；`package.json` 不声明任何依赖字段 |
+| `compat-golden.test.mjs` | 兼容面的具体输出值：LLM 录像键（各类易变片段、图片、工具排序、`stream`、非 JSON 请求）与 `hash16`、`CASSETTE_VERSION`；基线指纹的 `hashFile`/`bundleHash`/`createSourceStamp`（含补零、中文、各分量与展示位数）。改任何一个都会让用户已有的录像带/基线失效 |
+| `automation-surface.test.mjs` | `window.__inklab` 的成员取自 `state`、`Object.assign(state, …)`、多玩家 `facade` 三处字面量；登记的下游成员（`AUTOMATION_SURFACE`）单玩家页必须有；facade 独有的成员固定为三个；文档、宿主注释、e2e 驱动、示例场景里写到的成员必须存在 |
+| `readme-parity.test.mjs` | 两份 README 的章节层级、`--旗标`、命令名、环境变量、引用的仓库路径一致 |
 | `engine-store.test.mjs` | 清单读写、lane 目录不得越出缓存根、lane 文件缺失/哈希不符的报告 |
 | `device-http.test.mjs`、`device-service.test.mjs` | 真机 HTTP 面：入口校验（Host/Origin/cross-site）、令牌、路由表只转认得的字段、请求体上限、错误码映射、录像上传限长限时 |
 | `device-ocr.test.mjs`、`device-scenarios.test.mjs` | OCR 编译一次与失败降级；真机场景 JSON 校验、模拟器场景装载边界、对照页配对/转义 |
@@ -123,4 +126,4 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `window.__inklab` | `stages`、`startRecording`、`stopRecording`、`recording`、`driver`、`runScenario`、`press` |
 | 命令行 | `bin/inklab-e2e.mjs`（`--runtime`、`--scenario`、`--report-dir`、`--no-video`、`--scenario-timeout`） |
 
-单一登记处是 `__tests__/support/architecture-rules.mjs` 的 `PUBLIC_SURFACE`（决策见 ADR-0002）；`package.json` 的 `./lib/*` 通配出口让整个 `lib/` 事实上可被 import，是否收窄见 Q-007。
+单一登记处是 `__tests__/support/architecture-rules.mjs` 的 `PUBLIC_SURFACE`（导出）与 `AUTOMATION_SURFACE`（`window.__inklab` 成员，由 `automation-surface.test.mjs` 对账；决策见 ADR-0002）；`package.json` 的 `./lib/*` 通配出口让整个 `lib/` 事实上可被 import，是否收窄见 Q-007。

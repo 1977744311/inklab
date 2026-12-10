@@ -64,6 +64,15 @@ export const PUBLIC_SURFACE = {
   },
 };
 
+/**
+ * 自动化面：下游场景脚本与 CDP 脚本经 `window.__inklab`（宿主的 `state`）按名取用的成员，证据同上（ADR-0002）。
+ * 表里的名字必须真实定义在宿主里（automation-surface.test.mjs 校验）；改名或删除先读 ADR-0002。
+ */
+export const AUTOMATION_SURFACE = {
+  names: ['stages', 'recording', 'driver', 'previewMode', 'lighting', 'startRecording', 'stopRecording', 'runScenario', 'press'],
+  by: '下游场景脚本与 CDP 脚本',
+};
+
 /** 仓库内说明符指向了不存在的文件。 */
 export function danglingImports(modules) {
   const found = [];
@@ -106,6 +115,25 @@ export function browserViolations(modules) {
     }
     for (const name of ['Buffer', 'process']) {
       if (m.references(name)) found.push(`${m.file}：引用了 Node 全局 ${name}`);
+    }
+  }
+  return found;
+}
+
+/**
+ * Node 侧（bin、lib/node、scripts）只许 import `node:` 内置与仓库内文件。
+ * 包没有运行时依赖：一个裸包名在开发机上因为 devDependencies 装着而能跑，到用户那里就是装不上的运行时错误。
+ * 只看静态 import 与字面量的 `import('…')`；`createRequire`、`import(变量)` 读不出说明符，不在检查范围。
+ * 浏览器侧更严（连 node: 内置也不行），归 browserViolations 管。
+ */
+export function nonBuiltinImports(modules) {
+  const found = [];
+  for (const m of modules.values()) {
+    const area = areaOf(m.file);
+    if (!isProduct(m.file) || area === 'root' || BROWSER_AREAS.includes(area)) continue;
+    for (const edge of m.imports) {
+      const external = !edge.spec.startsWith('.') && !edge.spec.startsWith('/');
+      if (external && !edge.spec.startsWith('node:')) found.push(`${m.file}：import ${edge.spec}`);
     }
   }
   return found;

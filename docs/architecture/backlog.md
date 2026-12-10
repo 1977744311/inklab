@@ -42,11 +42,11 @@
 | T-048 | 下游真实依赖面（实测）登记为 `PUBLIC_SURFACE` 并有存在性契约测试，成为「公开面」的唯一登记处（ADR-0002） | `architecture-rules.mjs` + `architecture.test.mjs` | H | L | done（B03） |
 | T-051 | serve 层缺行为基线：manifest 字段与路由表、LLM 配置到转发、热重载的 SSE 接线都没有端到端断言，拆 `serve.mjs`（T-020）无从验证 | 新增 `serve-{manifest,llm,watch}.test.mjs` | H | M | done（B06） |
 | T-050 | `/engine/*`（指向默认 lane 的旧别名路由）仓库内外都没有调用方，只剩 `serve-security` 测试里的路径；属于对外 HTTP 面 | `rg "/engine/" lib host __tests__` | L | L | todo（动手前再核一遍下游） |
-| T-049 | 自动化面契约：下游在用的 `window.__inklab` 方法名（`stages`、`startRecording`、`stopRecording`、`recording`、`driver`、`runScenario`、`press`）与 `state` 字段（`previewMode`、`lighting`）有测试钉住；与 docs/guide.md 的自动化面对账 | 新增契约测试 | M | L | todo |
+| T-049 | 自动化面契约：下游在用的 `window.__inklab` 方法名（`stages`、`startRecording`、`stopRecording`、`recording`、`driver`、`runScenario`、`press`）与 `state` 字段（`previewMode`、`lighting`）有测试钉住；与 docs/guide.md 的自动化面对账 | `automation-surface.test.mjs` + `architecture-rules.mjs` 的 `AUTOMATION_SURFACE` | M | L | done（B12：登记表 + 三处字面量〔`state`、`Object.assign(state, …)`、多玩家 `facade`〕按 AST 读出键；登记成员单玩家页上必须有，只在 facade 里才有的成员钉成 `activePlayer`/`clearAllCaches`/`selectPlayer`；文档、宿主注释、e2e 驱动、示例场景里写到的 `__inklab.<成员>` 必须存在。当场抓出一处文档错：`runtime-notes.md` 写 `window.__inklab.probe.calls`，探针实际挂在 `stages[i].probe`，已改正。只看第一段名字，别名与方括号写法是已知盲区，见测试头注） |
 | T-041 | 规范实现的防回归：禁止再写本地 `sleep`/单次 `sha256`/`process.env.ADB`；浏览器侧禁 `lib/node` | ESLint `no-restricted-syntax`（只用核心规则；B04 起一条规则，往里加即可：本机状态字面量、lane 文件名、adb 可执行文件〔B08〕、单次 sha256/md5 摘要〔B11〕）；浏览器侧不碰 Node 由 `architecture.test.mjs` 守；`sleep` 不加守卫，见 D-011 | H | L | done |
-| T-042 | 发布包无运行时依赖（`dependencies`/`peerDependencies` 为空） | `package.test.mjs` | M | L | todo |
-| T-043 | `README.md` 与 `README.zh-CN.md` 的章节标题一一对应 | `architecture.test.mjs` | M | L | todo |
-| T-044 | 兼容面契约测试：录像键归一化 + `CASSETTE_VERSION`、基线指纹输入字段 | `caps-llm`/`stamp` 契约用例 | H | M | todo |
+| T-042 | 发布包无运行时依赖（`dependencies`/`peerDependencies` 为空） | `package.test.mjs` + `architecture-rules.mjs` 的 `nonBuiltinImports` | M | L | done（B12：`package.json` 不许出现任何依赖字段；Node 侧产品代码只许 import `node:` 内置与仓库内文件——此前只有浏览器侧管这个，Node 侧引入一个 devDependencies 里有的包会在开发机上照常跑、到用户那里才炸。`createRequire`/`import(变量)` 读不出说明符，不在范围） |
+| T-043 | `README.md` 与 `README.zh-CN.md` 的章节标题一一对应 | `readme-parity.test.mjs` | M | L | done（B12：译文不可能逐字对，改比与语言无关的五样——章节层级序列、`--旗标`、`inklab*` 命令名、环境变量、引用的仓库路径；比对时代码围栏不算章节，但算路径） |
+| T-044 | 兼容面契约测试：录像键归一化 + `CASSETTE_VERSION`、基线指纹输入字段 | `compat-golden.test.mjs` | H | M | done（B12：把具体输出值钉死，而不是「同输入同输出」——算法整个换掉旧测试照样全绿。同一份测试在原始基线 `250fa1b` 上同样通过，证明前 11 批没碰过这两套算法） |
 | T-045 | 测试支持代码：`withTemp`、手动推进的假时钟、本地 HTTP 服务；消除每个测试各写一遍 | `__tests__/support/` | M | L | doing（B06：`serve-sandbox.mjs` 已收走 serve 三个测试的沙箱搭建；`withTemp`/假时钟/HTTP 小服务仍各写各的） |
 | T-046 | 一条规则一个出处：AGENTS.md / CONTRIBUTING.md / 测试头注里重复叙述的分层与兼容规则，只留一个权威表述其余指过去 | docs | L | L | todo |
 

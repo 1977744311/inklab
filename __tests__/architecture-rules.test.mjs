@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { parseModule } from './support/module-graph.mjs';
 import {
-  danglingImports, layerViolations, browserViolations, orphanModules, unusedExports, missingPublicSurface,
+  danglingImports, layerViolations, browserViolations, nonBuiltinImports, orphanModules, unusedExports, missingPublicSurface,
 } from './support/architecture-rules.mjs';
 
 /** { 路径: 源码 } → 模块图。 */
@@ -58,6 +58,24 @@ test('浏览器侧：node: 内置、包名、Buffer、process 都不行；相对
     'lib/a.mjs：引用了 Node 全局 Buffer',
     'lib/a.mjs：引用了 Node 全局 process',
     'lib/device-imu/shim.js：import wx2',
+  ]);
+});
+
+test('Node 侧：node: 内置与相对路径可以，裸包名不行；浏览器侧归 browserViolations，不重复报；测试、配置不管', () => {
+  const modules = graph({
+    'lib/node/n.mjs': "import fs from 'node:fs'; import pkg from 'left-pad'; import './m.mjs'; import('lodash');",
+    'lib/node/m.mjs': '',
+    'bin/b.mjs': "import 'esbuild'; import 'node:path';",
+    'scripts/s.mjs': "import 'minimist';",
+    'lib/a.mjs': "import 'left-pad';",
+    '__tests__/t.test.mjs': "import 'espree';",
+    'eslint.config.mjs': "import js from '@eslint/js';",
+  });
+  assert.deepEqual(nonBuiltinImports(modules).sort(), [
+    'bin/b.mjs：import esbuild',
+    'lib/node/n.mjs：import left-pad',
+    'lib/node/n.mjs：import lodash',
+    'scripts/s.mjs：import minimist',
   ]);
 });
 

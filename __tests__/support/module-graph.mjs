@@ -145,6 +145,27 @@ export function parseModule(file, source) {
   };
 }
 
+/**
+ * 源码里某个对象字面量的键：`find(node)` 对要读的节点返回它的 ObjectExpression，其余返回 null；没找到返回 null。
+ * 含 getter、方法与简写。字面量里有展开或计算键就抛错——静态读不出完整键集，得改成显式写法。
+ */
+export function objectLiteralKeys(source, find) {
+  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
+  let keys = null;
+  walk(ast, (node) => {
+    const literal = find(node);
+    if (!literal) return;
+    keys ??= [];
+    for (const property of literal.properties) {
+      if (property.type !== 'Property' || property.computed) {
+        throw new Error(`对象字面量含展开或计算键，静态读不出完整键集：${source.slice(property.start, property.end)}`);
+      }
+      keys.push(nameOf(property.key));
+    }
+  });
+  return keys;
+}
+
 /** 扫描整个仓库的 JS 源码，返回 Map<相对路径, 模块信息>；node_modules / 本机状态目录 / 报告目录不进。 */
 export async function scanRepo() {
   const posixRel = (path) => relative(ROOT, path).split(sep).join('/');

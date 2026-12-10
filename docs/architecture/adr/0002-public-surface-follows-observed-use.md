@@ -24,7 +24,7 @@
 
 ## 决策
 
-1. 公开面 = `__tests__/support/architecture-rules.mjs` 的 `PUBLIC_SURFACE`。条目只在有证据时加入：下游真实 import、文档化入口、运行时按名调用（加载器钩子）、构建期生成的 import；每条写明谁在用。
+1. 公开面 = `__tests__/support/architecture-rules.mjs` 的 `PUBLIC_SURFACE`（导出）与 `AUTOMATION_SURFACE`（`window.__inklab` 成员）。条目只在有证据时加入：下游真实 import、文档化入口、运行时按名调用（加载器钩子）、构建期生成的 import；每条写明谁在用。
 2. 表内的名字有契约测试（`architecture.test.mjs`）：模块或导出消失就失败。要改名或删除，先改表，并在这里记下为什么这样做是安全的。
 3. 表外的导出必须被产品代码引用或本模块自己使用；只靠测试续命的导出算死代码，连同只测它的用例一起删。本模块自用、没人 import 的导出（如常量）容忍，不做纯形式的去 `export`。
 4. `package.json` 的 `exports` 保持不变。
@@ -35,4 +35,4 @@
 
 - 第一批清理删掉了 `toJSON`（shots）、`explainStampDiff`、`teardownSince`（与 `returnBegunSince` 谓词相同）、`compositeLightingCanvas`（`compositePreviewCanvas` 的旧别名）、`scenarioById`（与宿主 `findScenario` 重复）、`ENGINE_ROOT`/`LOCK_PATH`、`serve.walk`、shim 的 `inklabImu` 与四个无人读的合约常量；`nullDeviceLogs` 挪进测试支持。它们在仓库内外都查不到使用方。
 - 保留并用测试钉住了 `createInkLabServer({ appDir })`；它的返回值只留 `input`（不再有 `appDir`），`/api/manifest` 不再重复顶层的 `appDir`/`input`，路径只由 `source.path` 给出——宿主与下游脚本都没有读旧字段的地方。
-- 浏览器侧公开面（`state`、`stageRecorder`、`compositePreviewCanvas`）只钉住了「导出存在」；`state` 里被读的字段（`previewMode`、`lighting`）与 `window.__inklab` 方法名的契约见 backlog T-049。
+- 浏览器侧公开面（`state`、`stageRecorder`、`compositePreviewCanvas`）在 `PUBLIC_SURFACE` 里只钉住了「导出存在」；`window.__inklab` 的成员（含 `state` 里被读的 `previewMode`、`lighting`）登记在 `AUTOMATION_SURFACE`，由 `automation-surface.test.mjs` 按 AST 读出宿主里实际定义的成员后对账（backlog T-049，B12）。该表同样只收有证据的名字：改名或删除先改表并在这里记下理由。

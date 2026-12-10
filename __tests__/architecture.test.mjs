@@ -9,7 +9,7 @@ import { extname, join, relative } from 'node:path';
 import { ROOT, isLocalState, listFiles } from './support/sources.mjs';
 import { scanRepo, findCycles, resolveSpecifier } from './support/module-graph.mjs';
 import {
-  danglingImports, layerViolations, browserViolations, orphanModules, unusedExports, missingPublicSurface,
+  danglingImports, layerViolations, browserViolations, nonBuiltinImports, orphanModules, unusedExports, missingPublicSurface,
 } from './support/architecture-rules.mjs';
 
 const repo = scanRepo();
@@ -61,6 +61,10 @@ test('依赖方向：只许朝下（bin → lib/node → lib → lib/caps；host
 
 test('浏览器侧代码只用 web 标准 API：不 import Node 内置模块与包名，不碰 Buffer / process', async () => {
   assert.deepEqual(browserViolations(await repo), []);
+});
+
+test('Node 侧只 import node: 内置与仓库内文件：包没有运行时依赖', async () => {
+  assert.deepEqual(nonBuiltinImports(await repo), []);
 });
 
 test('每个产品模块都能从某个入口走到：没人 import 的模块是死文件，或只靠副作用生效而静默失效', async () => {
