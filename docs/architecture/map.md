@@ -116,6 +116,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `engine-store.test.mjs` | 清单读写、lane 目录不得越出缓存根、lane 文件缺失/哈希不符的报告 |
 | `device-http.test.mjs`、`device-service.test.mjs` | 真机 HTTP 面：入口校验（Host/Origin/cross-site）、令牌、路由表只转认得的字段、请求体上限、错误码映射、录像上传限长限时 |
 | `device-api-contract.test.mjs` | 真机页面（`host/device.js`、`host/device-mirror.js`）与服务端路由表（`device-http.mjs`）两端对账：页面里字面量写出的 `/api/device/*` 调用服务端都认得、方法一致；页面发的 `x-inklab-*` 头服务端都读。抽取器是 `support/module-graph.mjs` 的 `deviceCallRoutes`、`deviceHandledRoutes`、`stringLiterals`，带下限断言防失明；服务端有而页面不调的路由不查（T-071） |
+| `imu-shim-contract.test.mjs` | 设备端 IMU 替身（`lib/device-imu/shim.js`）与服务端的协议对账：用真的打包函数暂存调试包，把替身装进本进程（只有引擎传感器类、`WebSocket`、`wx` 是假的），与真的日志解析、录制收集、轨迹烘焙、`attachLive`/`sendLive` 对话——录制行、回放、实时通道里各条消息（服务端发 `play`/`load`/`pose`/`clear`/`error`/`clearError`/`exit`，设备报 `hello`/`session`/`state`/`ended`/`error`/`exit`）、旧版本实例退出。重连、`live-unavailable`、录制行对半分、`speed`/`loop` 节拍不钉（D-034） |
 | `device-ocr.test.mjs`、`device-scenarios.test.mjs` | OCR 编译一次与失败降级；真机场景 JSON 校验、模拟器场景装载边界、对照页配对/转义 |
 | `e2e.test.mjs`、`matrix.test.mjs`、`cli-meta.test.mjs`、`caps-llm.test.mjs` | 命令行取值域取自权威列表（越界时报出全部合法值）；matrix 交给 e2e 子进程的命令行被 `parseE2eArgs` 原样认得；用法串里列出的取值与权威列表一致 |
 | `e2e-llm.test.mjs`、`e2e-evidence.test.mjs` | 场景声明与整轮缺省/命令行的合并（命令行 `--llm` 恒赢）、录像键钉到声明的假模型名、`--llm record` 录像带的归桶（同请求后录的盖先录的、`--save-cassette` 顶掉目标）与落盘（版本号取 `CASSETTE_VERSION`、空桶不落、发布包不能写）；场景结论、网络账面（只看 fetch 层、被丢过的账要标出来）、截图落盘与 CDP 分片取图 |
