@@ -63,3 +63,10 @@ Deletion Test：删掉这一层，复杂度是消失还是扩散到调用方？�
 - 迁移并删除旧实现：`selectRuntimeIds`（宿主 URL 入口）、e2e `resolveRequestedRuntimes`、matrix `--runtime` 保留各自入口语义（URL 参数 + 默认 lane、e2e 默认 lane + 报错口径、matrix 整份清单），但原先各写一遍的「id 或通道名 → id、去重、认不出的单列」「从 manifest 滤可用 lane」已收敛到这两个函数；删除宿主 `stage.js` 的 `runtimeRegistryOf` 与 `selectedRuntimeRows`、e2e `runtimeLocks` 里手写的「滤 available」。
 - 防回归：`runtime-lock.test.mjs` 新增三条（通道名目标不在 runtimes、名字串解析的顺序/去重/空白/数组、manifest 注册表）；e2e 端到端核对过 `--runtime latest,daily`（折叠成一条）与 `--runtime nope,studio`（只报 `nope`）。
 - 验证：`npm test` 610 通过、`npm run lint` 干净、e2e smoke 通过。
+
+### B06 · serve 层行为基线（拆 serve.mjs 之前先立网）
+
+- 起因：T-020 要拆 `lib/node/serve.mjs`，但 manifest 字段、路由表、LLM 配置→转发、热重载 SSE 接线都只有零散断言（HTTP 层只有入口校验与运行时默认值两组），拆完没法证明行为没变。
+- 新增 `__tests__/support/serve-sandbox.mjs`（复制 lib/host/scenarios 到临时目录、配清单/引擎缓存/`llm.local.json`、从副本 import serve），`serve-runtimes` 与 `serve-security` 的重复搭建迁过来删掉。
+- 新增三份基线测试，**先在未改动的代码上全绿**：`serve-manifest`（manifest 字段与口径、`createInkLabServer` 返回值、对照工程与应用配置透传、运行时字段脱敏、路由表与页面选择）、`serve-llm`（本地档/环境变量/密钥文件优先级、requestDefaults 补缺、流式回传、503/502、启动期提醒）、`serve-watch`（hello/change 事件形状、忽略表接进 watcher、保存即推送回调、断线与关服务收尾；断言只认「文件出现/未出现」，不数批次）。
+- 验证：`npm test` 629 通过、`npm run lint` 干净；`serve-watch` 连跑三次稳定。

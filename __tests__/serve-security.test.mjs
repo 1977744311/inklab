@@ -3,15 +3,14 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { copyFile, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { createServeSandbox } from './support/serve-sandbox.mjs';
 
 const FIXTURE_AIX = new URL('../fixtures/minimal.aix', import.meta.url).pathname;
 
-let serve; // serve.mjs 的导出：从复制出来的 tool 目录动态 import，ROOT 随之是那份副本
-let scratch;
+let sandbox;
+let serve; // serve.mjs 的导出：从沙箱副本动态 import，ROOT 随之是那份副本
 let upstream;
 let lab;
 const upstreamHits = [];
@@ -33,26 +32,8 @@ function request({ port = lab.port, method = 'GET', path = '/', headers = {}, bo
 }
 
 before(async () => {
-  scratch = await mkdtemp(join(tmpdir(), 'inklab-serve-'));
-  // serve 读的是「自己所在仓库」的 runtimes.lock.json（每个人的本机清单）和 llm.local.json，测试不能依赖它们。
-  // 所以把 lib/、host/、scenarios/ 复制到临时目录，配一份自己的清单。
-  const tool = join(scratch, 'tool');
-  for (const dir of ['lib', 'host', 'scenarios']) {
-    await cp(new URL(`../${dir}`, import.meta.url), join(tool, dir), { recursive: true });
-  }
-  await writeFile(join(tool, 'runtimes.lock.json'), JSON.stringify([{
-    id: 'stub', engineVersion: '9.9.9', glueSha256: 'a'.repeat(64), wasmSha256: 'b'.repeat(64),
-  }]));
-  // 假引擎缓存：stub 这条 lane 的文件在 runtimes/stub/，有这两个文件它就算「已取」。
-  const engineDir = join(scratch, 'engine');
-  await mkdir(join(engineDir, 'runtimes/stub'), { recursive: true });
-  await writeFile(join(engineDir, 'runtimes/stub/ink-glue.js'), '// stub');
-  await writeFile(join(engineDir, 'runtimes/stub/engine.wasm'), 'stub');
-  process.env.INKLAB_ENGINE_DIR = engineDir;
-
-  const appDir = join(scratch, 'app');
-  await mkdir(appDir);
-  await writeFile(join(appDir, 'app.json'), JSON.stringify({ appId: 'serve-security' }));
+  sandbox = await createServeSandbox({ copy: ['lib', 'host', 'scenarios'], cached: ['stub'] });
+  ({ serve } = sandbox);
 
   // 假上游：记下每次到达的请求。「被拒的请求一次都不许到这里」是 Origin 白名单的实质。
   upstream = http.createServer((req, res) => {
@@ -66,9 +47,8 @@ before(async () => {
   });
   await new Promise((r) => { upstream.listen(0, '127.0.0.1', r); });
 
-  serve = await import(pathToFileURL(join(tool, 'lib/node/serve.mjs')).href);
   lab = await serve.createInkLabServer({
-    input: appDir,
+    input: sandbox.appDir,
     port: 0,
     env: { INKLAB_LLM_ENDPOINT: `http://127.0.0.1:${upstream.address().port}/v1/chat/completions` },
   });
@@ -77,7 +57,7 @@ before(async () => {
 after(async () => {
   await lab?.close();
   await new Promise((r) => { upstream?.close(r) || r(); });
-  await rm(scratch, { recursive: true, force: true });
+  await sandbox?.cleanup();
 });
 
 test('合法 Host（127.0.0.1 / localhost）照常服务', async () => {
@@ -208,7 +188,7 @@ test('目录穿越与畸形编码一律拒绝，而且服务不死', async () =>
 });
 
 test('请求处理里抛错只让这一个请求失败，服务不退出', async () => {
-  const aix = join(scratch, 'broken.aix');
+  const aix = join(sandbox.scratch, 'broken.aix');
   await copyFile(FIXTURE_AIX, aix);
   const lines = [];
   const second = await serve.createInkLabServer({ input: aix, port: 0, env: {}, log: (l) => lines.push(l) });

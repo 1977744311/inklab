@@ -1,50 +1,29 @@
 // serve 对「清单里的默认运行时 lane（第一条）本机没有」的处理：改用第一个可用的 lane，并且说出来。
 //
-// runtimes.lock.json 是每个人的本机清单，测试不能依赖它。
-// 所以把 lib/ 复制到临时目录，每个用例写一份自己的清单（清单在每次起服务时才读；
-// 引擎缓存目录起服务时从 INKLAB_ENGINE_DIR 读，这里固定成只放 other 这一条 lane 的目录）。
+// runtimes.lock.json 是每个人的本机清单，测试不能依赖它：沙箱里每个用例写一份自己的清单，
+// 引擎缓存里只放 other 这一条 lane（见 support/serve-sandbox.mjs）。
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { createServeSandbox, laneRow as lane } from './support/serve-sandbox.mjs';
 
-let scratch;
-let tool;
+let sandbox;
 let appDir;
 let serve;
 
-const lane = (id, extra = {}) => ({
-  id, label: id, channel: 'custom', engineVersion: '9.9.9',
-  glueSha256: 'a'.repeat(64), wasmSha256: 'b'.repeat(64), ...extra,
-});
-
 before(async () => {
-  scratch = await mkdtemp(join(tmpdir(), 'inklab-serve-runtimes-'));
-  tool = join(scratch, 'tool');
-  await cp(new URL('../lib', import.meta.url), join(tool, 'lib'), { recursive: true });
-
-  const engineDir = join(scratch, 'engine');
-  await mkdir(join(engineDir, 'runtimes/other'), { recursive: true });
-  await writeFile(join(engineDir, 'runtimes/other/ink-glue.js'), '// stub');
-  await writeFile(join(engineDir, 'runtimes/other/engine.wasm'), 'stub');
-  process.env.INKLAB_ENGINE_DIR = engineDir;
-
-  appDir = join(scratch, 'app');
-  await mkdir(appDir);
-  await writeFile(join(appDir, 'app.json'), JSON.stringify({ appId: 'serve-runtimes' }));
-
-  serve = await import(pathToFileURL(join(tool, 'lib/node/serve.mjs')).href);
+  sandbox = await createServeSandbox({ cached: ['other'] });
+  ({ appDir, serve } = sandbox);
 });
 
 after(async () => {
-  await rm(scratch, { recursive: true, force: true });
+  await sandbox.cleanup();
 });
 
 /** 用这份清单（lane 数组，第一条是默认）起一个服务，返回启动期间的日志和 manifest 里的默认 lane。 */
 async function startWith(lanes, env = {}) {
-  await writeFile(join(tool, 'runtimes.lock.json'), JSON.stringify(lanes));
+  await sandbox.writeLock(lanes);
   const lines = [];
   const lab = await serve.createInkLabServer({ input: appDir, port: 0, env, log: (line) => lines.push(line) });
   try {
@@ -107,7 +86,7 @@ test('应用的 inklab.config.json 可写 runtime 当项目默认；INKLAB_RUNTI
 });
 
 test('没有清单（全新 clone 还没跑过 npm run engine）：起不来，并说怎么生成', async () => {
-  await rm(join(tool, 'runtimes.lock.json'), { force: true });
+  await rm(join(sandbox.tool, 'runtimes.lock.json'), { force: true });
   await assert.rejects(
     serve.createInkLabServer({ input: appDir, port: 0, env: {}, log: () => {} }),
     /runtimes\.lock\.json 里还没有运行时：联网后运行 inklab-engine/,
@@ -115,7 +94,7 @@ test('没有清单（全新 clone 还没跑过 npm run engine）：起不来，�
 });
 
 test('旧参数名 appDir 等价于 input：下游产品仓库的脚本还在 createInkLabServer({ appDir, port: 0 })', async () => {
-  await writeFile(join(tool, 'runtimes.lock.json'), JSON.stringify([lane('other')]));
+  await sandbox.writeLock([lane('other')]);
   const lab = await serve.createInkLabServer({ appDir, port: 0, env: {}, log: () => {} });
   try {
     assert.equal(await realpath(lab.input), await realpath(appDir));
