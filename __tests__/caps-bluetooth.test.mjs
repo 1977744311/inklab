@@ -5,6 +5,7 @@ import {
   canonicalBluetoothUuid, createBluetoothSimulator, parseBluetoothBytes,
   parseBluetoothNotificationTraceJson,
 } from '../lib/caps/bluetooth.mjs';
+import { createFakeClock } from './support/fake-clock.mjs';
 
 test('蓝牙 UUID/字节归一：标准别名、16-bit 与自定义 UUID 都得到引擎能吃的形状', () => {
   assert.equal(canonicalBluetoothUuid('heart_rate', 'service'), '0000180d-0000-1000-8000-00805f9b34fb');
@@ -172,21 +173,8 @@ test('resetRuntime 后旧同 ID device 的延迟断开不污染新连接、事�
 });
 
 test('通知 trace 可按固定间隔回放，适合 50Hz IMU 数据流', async () => {
-  let now = 0;
-  let seq = 0;
-  const timers = new Map();
-  const setTimeout = (fn, ms) => { seq += 1; timers.set(seq, { at: now + Number(ms), fn }); return seq; };
-  const clearTimeout = (id) => timers.delete(id);
-  const tick = (ms) => {
-    const end = now + ms;
-    for (;;) {
-      const due = [...timers.entries()].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
-      if (!due) break;
-      timers.delete(due[0]); now = due[1].at; due[1].fn();
-    }
-    now = end;
-  };
-  const sim = createBluetoothSimulator({ now: () => now, setTimeout, clearTimeout });
+  const clock = createFakeClock();
+  const sim = createBluetoothSimulator({ now: clock.now, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });
   const device = await sim.bluetooth.requestDevice({ acceptAllDevices: true });
   const service = await (await device.gatt.connect()).getPrimaryService('heart_rate');
   const characteristic = await service.getCharacteristic('heart_rate_measurement');
@@ -201,10 +189,10 @@ test('通知 trace 可按固定间隔回放，适合 50Hz IMU 数据流', async 
   assert.equal(trace.stats().status, 'running');
   assert.equal(trace.stats().emittedFrames, 0);
   assert.equal(sim.activeNotificationTraces().length, 1);
-  tick(0); assert.deepEqual(seen, [70]);
+  clock.tick(0); assert.deepEqual(seen, [70]);
   assert.equal(trace.stats().emittedFrames, 1);
-  tick(20); assert.deepEqual(seen, [70, 71]);
-  tick(20); assert.deepEqual(seen, [70, 71, 72]);
+  clock.tick(20); assert.deepEqual(seen, [70, 71]);
+  clock.tick(20); assert.deepEqual(seen, [70, 71, 72]);
   assert.deepEqual(await trace.done, { stopped: false, frames: 3 });
   assert.equal(trace.stats().status, 'completed');
   assert.equal(trace.stats().running, false);
@@ -215,7 +203,7 @@ test('通知 trace 可按固定间隔回放，适合 50Hz IMU 数据流', async 
     serviceUuid: 'heart_rate', characteristicUuid: 'heart_rate_measurement',
     frames: [[0, 73], [0, 74]], intervalMs: 20, loop: true,
   });
-  tick(0);
+  clock.tick(0);
   assert.equal(loop.stats().emittedFrames, 1);
   assert.equal(sim.stopNotificationTraces({ characteristicUuid: 'heart_rate_measurement' }), 1);
   assert.deepEqual(await loop.done, { stopped: true, frames: 1 });

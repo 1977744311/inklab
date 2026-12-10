@@ -109,6 +109,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `e2e.test.mjs`、`matrix.test.mjs`、`cli-meta.test.mjs`、`caps-llm.test.mjs` | 命令行取值域取自权威列表（越界时报出全部合法值）；matrix 交给 e2e 子进程的命令行被 `parseE2eArgs` 原样认得；用法串里列出的取值与权威列表一致 |
 | `e2e-llm.test.mjs`、`e2e-evidence.test.mjs` | 场景声明与整轮缺省/命令行的合并（命令行 `--llm` 恒赢）、录像键钉到声明的假模型名、`--llm record` 录像带的归桶（同请求后录的盖先录的、`--save-cassette` 顶掉目标）与落盘（版本号取 `CASSETTE_VERSION`、空桶不落、发布包不能写）；场景结论、网络账面（只看 fetch 层、被丢过的账要标出来）、截图落盘与 CDP 分片取图 |
 | `design-tokens.test.mjs` | `theme.css` 之外的样式表没有颜色字面量（`#hex`、`rgb()`/`hsl()` 等函数、颜色名；`players.css`/`workbench-modes.css` 按 Q-001 登记个数）；每个 `var(--x)` 都有人声明（样式表里，或脚本 `style.setProperty`）；两个扫描器各有自测 |
+| `fake-clock.test.mjs` | 测试共用假钟（`support/fake-clock.mjs`）的口径：同刻按登记先后、时间不倒退、负/脏延迟按 0、`tick` 同步 / `advance` 每只之后排空 await 链、`fireNext(lateBy)`、零间隔自我重排时报错而不是死循环；`__tests__` 里没有第二份手写计时器轮（按 `at/due: 时间变量 + 延迟` 的特征扫描，启发式） |
 | `host-markup.test.mjs` | 页面里手写的下拉候选项（预览模式、光照、相机、蓝牙、IMU 模式）与代码里的权威列表一一对应、顺序一致；两处传感器下拉列出全部传感器名、不多不少 |
 | `page-params.test.mjs`、`multiplayer.test.mjs` | 代码里读写的每个 URL 参数都登记在 `PAGE_PARAMS`、登记的每个都有人用；切换工作台模式带过去的名单与顺序；座位总数 `seatCountFromSearch` 与写入它的 `playerUrl` 往返一致 |
 | `loopback.test.mjs`、`device-http.test.mjs`、`device-imu.test.mjs`、`serve-security.test.mjs` | 哪些 Host 算本机只有一个答案：`support/loopback-hosts.mjs` 的样本同时喂给 `isLoopbackHost`、真机 HTTP 面、IMU 实时通道 upgrade 与整个服务的入口校验 |

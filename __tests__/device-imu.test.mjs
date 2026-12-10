@@ -12,6 +12,7 @@ import { createDeviceService } from '../lib/node/device-service.mjs';
 import { createSensorCapabilities } from '../lib/caps/sensors.mjs';
 import { readAppConfig } from '../lib/node/app-config.mjs';
 import { RECORD_PREFIX, encodeTrace, normalizeTrace } from '../lib/imu-trace.mjs';
+import { createFakeClock } from './support/fake-clock.mjs';
 import { FOREIGN_HOSTS, LOOPBACK_HOSTS } from './support/loopback-hosts.mjs';
 
 const TRACE = encodeTrace(normalizeTrace({
@@ -348,25 +349,19 @@ test('实时通道的 upgrade 只认本次会话的令牌和本机地址', async
 });
 
 test('模拟器回放对准绝对时刻：计时器每次晚到 3ms 也不会把 60Hz 放成 50Hz', async () => {
-  let clock = 0;
-  let queue = [];
+  const clock = createFakeClock();
   const events = [];
   const caps = createSensorCapabilities({
     dispatchEvent: (name, detail) => events.push([name, detail]),
-    now: () => clock,
-    setTimeout: (fn, ms) => { const timer = { fn, at: clock + ms }; queue.push(timer); return timer; },
-    clearTimeout: (timer) => { queue = queue.filter((t) => t !== timer); },
+    now: clock.now,
+    setTimeout: clock.setTimeout,
+    clearTimeout: clock.clearTimeout,
   });
   const rows = Array.from({ length: 101 }, (_, i) => ({ t: i * 10, x: 0, y: 0, z: 0, w: 1 }));
   caps.loadTrace('absoluteOrientation', rows);
   await caps.capabilities.absoluteOrientation.start({ targetId: 't1', sessionId: 's1', frequency: 60 });
   await caps.capabilities.accelerometer.start({ targetId: 't2', sessionId: 's2', frequency: 60 });
-  while (queue.length && clock < 1000) {
-    queue.sort((a, b) => a.at - b.at);
-    const next = queue.shift();
-    clock = Math.max(clock, next.at + 3); // 每次都晚 3ms
-    next.fn();
-  }
+  while (clock.pending() && clock.now() < 1000) clock.fireNext(3); // 每次都晚 3ms
   const count = (name) => events.filter(([n, d]) => n === name && d.timestamp <= 1000).length;
   assert.ok(count('accelerometer.reading') >= 58, `基线 60Hz 只放出 ${count('accelerometer.reading')} 条`);
   assert.ok(count('absoluteOrientation.reading') >= 98, `100Hz 轨迹只放出 ${count('absoluteOrientation.reading')} 条`);

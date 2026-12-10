@@ -33,6 +33,7 @@
 | T-026 | 长按镜腿有两份实现（`driver.mjs` 虚拟时钟 / `host/inklab/input.js` 真实时钟） | `rg -n "longPress" lib host` | M | M | drop（D-012） |
 | T-052 | 「Host 头是不是回环名」有三份各写各的：serve 的入口校验（端口可有可无、不分大小写）、真机 HTTP 面与 IMU 实时通道 upgrade（各自一份更严的正则：必须带端口、区分大小写）。同一台服务上，`Host: localhost` 能取 manifest，却取不了 `/api/device/status`；这是 DNS 重绑定的防线，不该有三种口径 | `rg -n "localhost" lib/node` | M | L | done（B14：`lib/node/loopback.mjs` 的 `isLoopbackHost` 一份，三处共用；ESLint 禁止别处再写含 `localhost` 的正则字面量。真机两处随之放宽到与主服务一致：带不带端口、大小写都认——放进来的仍只有两个回环名；真机 HTTP 面前面还有 serve 的这道校验，IMU 实时通道的 upgrade 不经 serve 的入口校验、这是它唯一的一层。浏览器在默认端口上发的 Host 不带端口，此前真机接口会拒掉它） |
 | T-053 | 样式里写死的颜色：`theme.css` 头注释写着「颜色只在这里定义；页面样式只引用变量」，实际 `device.css`/`simulator.css` 有 11 处 `#000`、`#a7b4ae` 与两份相同的 `rgba(0,0,0,.18)` 阴影，没有任何东西守着这条规则 | `rg -n "#[0-9a-fA-F]{3,8}\b\|rgba?\(" host --glob '*.css'` | M | L | done（B16：`--screen-black`/`--screen-text`/`--screen-shadow` 三个与主题无关的令牌收进 `theme.css`，两份样式表迁完、零字面量；`design-tokens.test.mjs` 守「`theme.css` 之外没有颜色字面量」与「每个 `var(--x)` 都有人声明」。真浏览器里 4 种页面 × 浅/深两套主题共 2 362 条元素记录的计算样式改动前后逐项相同） |
+| T-054 | `npm test` 没有超时：被测代码回归时，一个等不到的 promise 会让用例（进而整次测试）挂住而不是变红，CI 上只能等平台的作业超时。实测：把 `lib/caps/net.mjs` 的延迟多加 1ms，`caps-net.test.mjs` 的延迟用例挂住超过 60 秒（B17 复审发现） | 变异后跑 `node --test __tests__/caps-net.test.mjs` 不返回；加 `--test-timeout=5000` 就 5 秒红 | M | L | todo |
 | T-027 | 宿主大文件：`console.js`（传感器/蓝牙块）、`stage.js`（`bootStage`）、`device.js`（hybrid 块） | 见 map.md | M | M | todo |
 
 ## 二、可执行约束（Enforceable Architecture）
@@ -49,7 +50,7 @@
 | T-042 | 发布包无运行时依赖（`dependencies`/`peerDependencies` 为空） | `package.test.mjs` + `architecture-rules.mjs` 的 `nonBuiltinImports` | M | L | done（B12：`package.json` 不许出现任何依赖字段；Node 侧产品代码只许 import `node:` 内置与仓库内文件——此前只有浏览器侧管这个，Node 侧引入一个 devDependencies 里有的包会在开发机上照常跑、到用户那里才炸。`createRequire`/`import(变量)` 读不出说明符，不在范围） |
 | T-043 | `README.md` 与 `README.zh-CN.md` 的章节标题一一对应 | `readme-parity.test.mjs` | M | L | done（B12：译文不可能逐字对，改比与语言无关的五样——章节层级序列、`--旗标`、`inklab*` 命令名、环境变量、引用的仓库路径；比对时代码围栏不算章节，但算路径） |
 | T-044 | 兼容面契约测试：录像键归一化 + `CASSETTE_VERSION`、基线指纹输入字段 | `compat-golden.test.mjs` | H | M | done（B12：把具体输出值钉死，而不是「同输入同输出」——算法整个换掉旧测试照样全绿。同一份测试在原始基线 `250fa1b` 上同样通过，证明前 11 批没碰过这两套算法） |
-| T-045 | 测试支持代码：`withTemp`、手动推进的假时钟、本地 HTTP 服务；消除每个测试各写一遍 | `__tests__/support/` | M | L | doing（B06：`serve-sandbox.mjs` 已收走 serve 三个测试的沙箱搭建；`withTemp`/假时钟/HTTP 小服务仍各写各的） |
+| T-045 | 测试支持代码：`withTemp`、手动推进的假时钟、本地 HTTP 服务；消除每个测试各写一遍 | `__tests__/support/`；`rg -n "setTimeout: *\(" __tests__` | M | L | done（B06：`serve-sandbox.mjs` 收走 serve 三个测试的沙箱搭建。B17：九份手写的「手动推进」假时钟〔`caps-net/llm/speech/sensors/media/bluetooth`、`serve-watch`、`head-pose`、`device-imu`〕收成 `support/fake-clock.mjs`，旧的全删，`fake-clock.test.mjs` 钉语义并守「不再手写计时器轮」；`withTemp`/本地 HTTP 小服务评估后不并，见 D-014） |
 | T-046 | 一条规则一个出处：AGENTS.md / CONTRIBUTING.md / 测试头注里重复叙述的分层与兼容规则，只留一个权威表述其余指过去 | docs | L | L | todo |
 
 ## 三、待确认（需要产品/负责人决定，不阻塞其他任务）
@@ -69,6 +70,7 @@
 
 | ID | 事项 | 理由 |
 | --- | --- | --- |
+| D-014 | 把测试里的临时目录（`mkdtemp` 36 处、分布在 20 个文件）与本地 HTTP 小服务（`createServer` 12 处、9 个文件）收成公共 helper；把 `driver.test` 的记账虚拟钟、`asr-stream` 的「全放行」钟、`timers.push(fn)` 小桩并进 `fake-clock.mjs` | 临时目录：三种清理生命周期（每个用例 `t.after`、整文件 `before/after`、回调式 `try/finally`），且 `engine-store`、`device-ocr`、`device-scenarios` 的本地 helper 已经带着各自的建目录/写骨架逻辑；统一后每处只省一两行，却要在 36 处改写清理时机。HTTP 小服务：每个服务的 handler 就是用例的内容（假 npm 站点、假上游 LLM、假真机代理），能共用的只有 `listen(0)`/取端口/`close` 三行。三类假钟语义与计时器轮不同：`driver.test` 的钟是「睡多久时间走多久并记账」（测的是驱动层的 `waitedMs` 记账），`asr-stream` 的钟没有时间概念只放行排队的回调，`timers.push(fn)` 只收回调——并进去要么给计时器轮加一堆开关，要么让这些测试读不懂 |
 | D-013 | 拆分 `fetch-engine.mjs`（CLI、站点发现编排、下载同步、清单写入），或把 `engine-update` 的动态 import 改成静态 | 这几步共享同一条「站点 → lane → 清单」流水线与同一组进度/重试提示：拆开要把进度对象、lane 规划结果、清单写入在模块间传来传去，复杂度只是搬家。`engine-update` 的动态 import 是刻意的懒加载——启动服务时不为一次可能用不上的更新检查装载整条下载链——`record` 本身又可注入、测试不依赖它。仅有的重复是文件内四处 `onRetry` 提示闭包（一处是局部的 `retryNotice`，另三处内联：两处 tarball、一处 wasm），改动点只是文案，不构成平行实现；整条下载链由 `fetch-engine.test.mjs`、`download.test.mjs` 钉住，但提示文案只有 glue/wasm 那一处有断言，另外三处没有，为它动刀得不偿失 |
 | D-012 | 合并长按镜腿的两份实现（`lib/driver.mjs` / `host/inklab/input.js`） | 共享的部分已经是单一来源：`TOUCH_LONG_PRESS`（按键、keyup 间隔、唤醒延迟、关键词）两边同取。剩下的是同一个四步序列落在两种不同的时钟模型上——驱动层用注入的 `sleep`/`now` 并记 `stats.waitedMs`（虚拟时间，可确定性断言），宿主用真实 `setTimeout`、模块级 `longPressing` 单飞保护与 `lastStamp`，并经 `sendInput`/`wake` 进证据账。合并只能让一方背着另一方的时钟/并发/记账参数，或把宿主的人为输入也塞进驱动层，复杂度只是搬家 |
 | D-011 | 给 `sleep` 一行式加 ESLint 守卫 | `no-restricted-syntax` 同名规则后者整体覆盖前者：只管 `lib/node` 就得另开一块，把前面所有选择器和 `ignores` 复制一遍（或给浏览器侧那四处一行式各加豁免）；而回归的代价只是「又多一份一行代码」，不涉及兼容面、数据或行为，`node:timers/promises` 又是平台自带的惯用法，评审里一眼可见 |

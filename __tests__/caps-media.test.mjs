@@ -7,28 +7,9 @@ import {
   createMediaCapabilities, DEFAULT_TAKE_PHOTO_DELAY_MS, DEFAULT_MEDIA_DEVICES, FAILURE_KINDS,
 } from '../lib/caps/media.mjs';
 import { CAPABILITY_METHODS, composeCapabilities } from '../lib/caps/contract.mjs';
+import { createFakeClock } from './support/fake-clock.mjs';
 
 // ── 测试替身 ────────────────────────────────────────────────────────────
-
-/** 排空微任务：断言"还没结算"之前必须先排空，否则测的是调度时机不是逻辑。 */
-const flush = () => new Promise((resolve) => { setImmediate(resolve); });
-
-/** 假钟：sleep 挂账不真等，advance 推进时间并放行到期的等待。 */
-function createFakeClock(start = 0) {
-  let t = start;
-  let waiters = [];
-  return {
-    now: () => t,
-    sleep: (ms) => new Promise((resolve) => { waiters.push({ at: t + ms, resolve }); }),
-    async advance(ms) {
-      t += ms;
-      const due = waiters.filter((w) => w.at <= t);
-      waiters = waiters.filter((w) => w.at > t);
-      for (const w of due) w.resolve();
-      await flush();
-    },
-  };
-}
 
 /** 观察一个 promise 是否已结算——不 await，免得永不结算的用例把测试挂死。 */
 function watch(promise) {
@@ -44,7 +25,7 @@ const bytesOf = (...ns) => Uint8Array.from(ns);
 
 /** 一套装好的场景：假钟 + 事件收集 + 假 readFile（名字 → 字节）。 */
 function setup({ files = {}, ...opts } = {}) {
-  const clock = createFakeClock(1000);
+  const clock = createFakeClock({ start: 1000 });
   const events = [];
   const media = createMediaCapabilities({
     dispatchEvent: (name, detail) => events.push({ name, detail }),

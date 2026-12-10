@@ -7,6 +7,7 @@ import {
   OPENAI_CHAT_COMPLETIONS, REPLAY_ENDPOINT, API_KEY_ENV, LLM_MODES, replayModelFromSearch,
 } from '../lib/caps/llm.mjs';
 import { makeResponse } from '../lib/caps/net.mjs';
+import { createFakeClock } from './support/fake-clock.mjs';
 
 test('整页场景隔离只从 URL 恢复 replay 录像 model，不覆盖 live/record 真模型', () => {
   const search = '?llm=replay&llm-model=inklab-cassette';
@@ -27,37 +28,6 @@ test('LLM 模式表：off 不装能力，其余三种由能力层认，写错当
 });
 
 // ── 测试替身 ────────────────────────────────────────────────────────────
-
-function fakeClock() {
-  let t = 0;
-  let seq = 0;
-  const timers = new Map();
-  const flush = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); };
-  return {
-    now: () => t,
-    setTimeout: (fn, ms) => {
-      const id = ++seq;
-      timers.set(id, { at: t + Math.max(0, Number(ms) || 0), fn });
-      return id;
-    },
-    async advance(ms) {
-      const target = t + ms;
-      for (;;) {
-        let next = null;
-        for (const [id, entry] of timers) {
-          if (entry.at <= target && (!next || entry.at < next.entry.at)) next = { id, entry };
-        }
-        if (!next) break;
-        timers.delete(next.id);
-        t = next.entry.at;
-        next.entry.fn();
-        await flush();
-      }
-      t = target;
-      await flush();
-    },
-  };
-}
 
 async function settled(promise) {
   let done = false;
@@ -376,7 +346,7 @@ test('非 LLM 请求原样透传：换掉全局 fetch 后 bundle 加载与探针
 // ── 故障注入 ───────────────────────────────────────────────────────────
 
 test("failNext timeout 默认永不落定：先落定的必须是应用自己那把 8s 闸", async () => {
-  const clock = fakeClock();
+  const clock = createFakeClock();
   const upstream = fakeUpstream();
   const llm = createLanguageModelCapabilities({
     mode: 'live', endpoint: ENDPOINT, env: KEY_ENV, fetch: upstream.fetch, now: clock.now, setTimeout: clock.setTimeout,
@@ -394,7 +364,7 @@ test("failNext timeout 默认永不落定：先落定的必须是应用自己那
 });
 
 test('failNext timeout 给了 afterMs 就到点抛错（用来验证"迟到但确实回来了"的路径）', async () => {
-  const clock = fakeClock();
+  const clock = createFakeClock();
   const upstream = fakeUpstream();
   const llm = createLanguageModelCapabilities({
     mode: 'live', endpoint: ENDPOINT, env: KEY_ENV, fetch: upstream.fetch, now: clock.now, setTimeout: clock.setTimeout,

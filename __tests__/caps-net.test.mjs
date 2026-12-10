@@ -6,42 +6,9 @@ import {
   createNetworkControl, makeResponse, matcherOf, scrubHeaders, bodyToText, OFFLINE_REASON,
   isExternalUrl, EXTERNAL_STUB_STATUS, utf8Bytes, inspectBody,
 } from '../lib/caps/net.mjs';
+import { createFakeClock } from './support/fake-clock.mjs';
 
 // ── 测试替身 ────────────────────────────────────────────────────────────
-
-/** 假钟：定时器只在 advance() 里推进，延迟规则才能被确定性地断言。 */
-function fakeClock() {
-  let t = 0;
-  let seq = 0;
-  const timers = new Map();
-  const flush = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); };
-  return {
-    now: () => t,
-    setTimeout: (fn, ms) => {
-      const id = ++seq;
-      timers.set(id, { at: t + Math.max(0, Number(ms) || 0), fn });
-      return id;
-    },
-    clearTimeout: (id) => { timers.delete(id); },
-    async advance(ms) {
-      const target = t + ms;
-      for (;;) {
-        let next = null;
-        for (const [id, entry] of timers) {
-          if (entry.at <= target && (!next || entry.at < next.entry.at)) next = { id, entry };
-        }
-        if (!next) break;
-        timers.delete(next.id);
-        t = next.entry.at;
-        next.entry.fn();
-        await flush();
-      }
-      t = target;
-      await flush();
-    },
-    flush,
-  };
-}
 
 /** promise 是否已落定——用于断言"注入超时后确实还挂着"。 */
 async function settled(promise) {
@@ -88,7 +55,7 @@ test('按 URL 模式断：只断命中的那条，别的照过（规则不串台
 });
 
 test('按 URL 模式延迟：命中的等满时长才落定，不命中的立刻放行', async () => {
-  const clock = fakeClock();
+  const clock = createFakeClock();
   const net = createNetworkControl({ now: clock.now, setTimeout: clock.setTimeout });
   net.delay('/chat/completions', 3000);
 
@@ -106,7 +73,7 @@ test('按 URL 模式延迟：命中的等满时长才落定，不命中的立刻
 });
 
 test('多条延迟同时命中取最慢的一条，不累加（每条说的是"至少慢 x"）', async () => {
-  const clock = fakeClock();
+  const clock = createFakeClock();
   const net = createNetworkControl({ now: clock.now, setTimeout: clock.setTimeout });
   net.delay('/v1/', 200);
   net.delay('/chat/completions', 500);
@@ -146,7 +113,7 @@ test('状态码规则只打命中的 URL，别的照常透传到上游（不串�
 });
 
 test('断网在 fetch 层也判（只装一层也能断），但延迟只在拦截器层，不会加两遍', async () => {
-  const clock = fakeClock();
+  const clock = createFakeClock();
   const net = createNetworkControl({ now: clock.now, setTimeout: clock.setTimeout });
   net.delay('/chat/completions', 1000);
   const wrapped = net.wrapFetch(async () => makeResponse({ status: 200, body: 'ok' }));

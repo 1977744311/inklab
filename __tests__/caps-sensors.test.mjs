@@ -4,52 +4,9 @@ import assert from 'node:assert/strict';
 
 import { createSensorCapabilities, DEFAULT_BASELINES } from '../lib/caps/sensors.mjs';
 import { composeCapabilities } from '../lib/caps/contract.mjs';
+import { createFakeClock } from './support/fake-clock.mjs';
 
 // ── 测试替身 ────────────────────────────────────────────────────────────
-
-/** 假钟：传感器全靠计时器推进，用真定时器测就只能靠 sleep 猜，抖一下就是随机失败。 */
-function makeClock(startAt = 1_000_000) {
-  let nowMs = startAt;
-  let seq = 0;
-  const timers = new Map();
-  return {
-    now: () => nowMs,
-    setTimeout: (fn, ms) => {
-      seq += 1;
-      timers.set(seq, { id: seq, at: nowMs + Math.max(0, Number(ms) || 0), fn });
-      return seq;
-    },
-    clearTimeout: (id) => { timers.delete(id); },
-    pending: () => timers.size,
-    /** 推进 ms；跑的过程中新排的计时器只要落在窗口内也照跑（会话是链式排程的）。 */
-    advance(ms) {
-      const until = nowMs + Math.max(0, ms);
-      for (let guard = 0; guard < 100_000; guard += 1) {
-        let next = null;
-        for (const t of timers.values()) {
-          if (!next || t.at < next.at || (t.at === next.at && t.id < next.id)) next = t;
-        }
-        if (!next || next.at > until) break;
-        nowMs = next.at;
-        timers.delete(next.id);
-        next.fn();
-      }
-      nowMs = until;
-    },
-    /** 只触发下一只计时器，并额外迟到 lateBy；模拟后台标签页/高负载下的 timer throttling。 */
-    fireNextLate(lateBy = 0) {
-      let next = null;
-      for (const timer of timers.values()) {
-        if (!next || timer.at < next.at || (timer.at === next.at && timer.id < next.id)) next = timer;
-      }
-      if (!next) return false;
-      timers.delete(next.id);
-      nowMs = Math.max(nowMs, next.at + Math.max(0, Number(lateBy) || 0));
-      next.fn();
-      return true;
-    },
-  };
-}
 
 function makeSink() {
   const events = [];
@@ -63,7 +20,7 @@ function makeSink() {
 }
 
 function setup(opts = {}) {
-  const clock = makeClock();
+  const clock = createFakeClock({ start: 1_000_000 });
   const sink = makeSink();
   const api = createSensorCapabilities({
     dispatchEvent: sink.dispatchEvent,
@@ -100,7 +57,7 @@ test('traceState 只暴露控制台需要的摘要，clear 后明确回到 basel
 test('playTrace 可把短动作立即切给已在运行的 World Awareness 会话', async () => {
   const { api, caps, clock, sink } = setup();
   await caps.absoluteOrientation.start({ targetId: 'page', sessionId: 'world', frequency: 60 });
-  clock.advance(0);
+  clock.tick(0);
   sink.clear();
   const trace = [
     { t: 0, x: 0, y: 0, z: 0, w: 1 },
@@ -108,7 +65,7 @@ test('playTrace 可把短动作立即切给已在运行的 World Awareness 会�
   ];
   const loaded = api.playTrace('absoluteOrientation', trace);
   assert.equal(loaded.activeSessions, 1);
-  clock.advance(20);
+  clock.tick(20);
   const readings = sink.of('absoluteOrientation.reading');
   assert.equal(readings.length, 2);
   assert.equal(readings[1].x, 0.2);
@@ -121,11 +78,11 @@ test('start 后按请求频率持续发 reading，targetId/sessionId 原样带�
   await caps.accelerometer.start({ targetId: 'acc-1', sessionId: 's-1', frequency: 50 });
   assert.deepEqual(sink.names(), [], 'start 的调用栈里不能同步回灌——引擎此刻还在 await 这个 Promise');
 
-  clock.advance(0);
+  clock.tick(0);
   assert.deepEqual(sink.names(), ['accelerometer.activate'], 'activate 先于任何 reading');
   assert.deepEqual(sink.of('accelerometer.activate')[0], { targetId: 'acc-1', sessionId: 's-1' });
 
-  clock.advance(100);
+  clock.tick(100);
   const readings = sink.of('accelerometer.reading');
   assert.equal(readings.length, 5, '50Hz → 20ms 一条');
   assert.deepEqual(readings.map((r) => r.timestamp - T0), [20, 40, 60, 80, 100]);
@@ -140,7 +97,7 @@ test('start 后按请求频率持续发 reading，targetId/sessionId 原样带�
 test('引擎没给 frequency 时按 60Hz 兜底，不是不发数据', async () => {
   const { clock, sink, caps } = setup();
   await caps.gyroscope.start({ targetId: 'g', sessionId: 's' });
-  clock.advance(100);
+  clock.tick(100);
   assert.equal(sink.of('gyroscope.reading').length, 6, '60Hz ≈ 16.7ms 一条，100ms 内 6 条');
 });
 
@@ -148,7 +105,7 @@ test('absoluteOrientation 的 reading 带 w 轴，三轴传感器不带（引擎
   const { clock, sink, caps } = setup();
   await caps.absoluteOrientation.start({ targetId: 'o', sessionId: 's', frequency: 100 });
   await caps.gyroscope.start({ targetId: 'o', sessionId: 's', frequency: 100 });
-  clock.advance(10);
+  clock.tick(10);
 
   const ori = sink.of('absoluteOrientation.reading')[0];
   assert.deepEqual(Object.keys(ori).sort(), ['sessionId', 'targetId', 'timestamp', 'w', 'x', 'y', 'z']);
@@ -183,7 +140,7 @@ test('trace 回放按样本自己的时间戳推进——真机请求 60Hz 到�
   const { clock, sink, api, caps, T0 } = setup();
   api.loadTrace('accelerometer', TRACE);
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's', frequency: 60 });
-  clock.advance(500);
+  clock.tick(500);
 
   assert.equal(sink.names()[0], 'accelerometer.activate');
   const readings = sink.of('accelerometer.reading');
@@ -198,9 +155,9 @@ test('trace 回调即使被浏览器计时器反复延迟，reading timestamp �
   api.loadTrace('accelerometer', TRACE);
   await caps.accelerometer.start({ targetId: 'a', sessionId: 'late', frequency: 60 });
 
-  assert.equal(clock.fireNextLate(200), true, '先触发迟到的 activate');
+  assert.equal(clock.fireNext(200), true, '先触发迟到的 activate');
   const traceEpoch = clock.now();
-  while (clock.fireNextLate(200)) { /* 每一帧都人为晚 200ms */ }
+  while (clock.fireNext(200)) { /* 每一帧都人为晚 200ms */ }
 
   const readings = sink.of('accelerometer.reading');
   assert.deepEqual(readings.map((reading) => reading.timestamp - traceEpoch), [0, 7, 23, 24, 61]);
@@ -211,7 +168,7 @@ test('speed 只压缩墙上时间，样本顺序与取值不变', async () => {
   const { clock, sink, api, caps, T0 } = setup();
   api.loadTrace('gyroscope', [{ t: 0, x: 1 }, { t: 10, x: 2 }, { t: 30, x: 3 }], { speed: 2 });
   await caps.gyroscope.start({ targetId: 'g', sessionId: 's' });
-  clock.advance(500);
+  clock.tick(500);
 
   const readings = sink.of('gyroscope.reading');
   assert.deepEqual(readings.map((r) => r.timestamp - T0), [0, 5, 15]);
@@ -222,7 +179,7 @@ test('loop 用 trace 最后一个间隔接回开头，避免 wrap 处凭空多�
   const { clock, sink, api, caps, T0 } = setup();
   api.loadTrace('gyroscope', [{ t: 0, x: 1 }, { t: 10, x: 2 }, { t: 30, x: 3 }], { loop: true });
   await caps.gyroscope.start({ targetId: 'g', sessionId: 's' });
-  clock.advance(100);
+  clock.tick(100);
 
   const readings = sink.of('gyroscope.reading');
   assert.deepEqual(readings.slice(0, 6).map((r) => r.timestamp - T0), [0, 10, 30, 50, 60, 80],
@@ -234,7 +191,7 @@ test('不 loop 的 trace 放完即停：不回落基线，也不留计时器（�
   const { clock, sink, api, caps } = setup();
   api.loadTrace('accelerometer', TRACE);
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's' });
-  clock.advance(5_000);
+  clock.tick(5_000);
 
   assert.equal(sink.of('accelerometer.reading').length, TRACE.length);
   assert.equal(clock.pending(), 0);
@@ -247,9 +204,9 @@ test('两路会话各走各的 trace 游标：错开 start 不会互相拽时间
   const { clock, sink, api, caps, T0 } = setup();
   api.loadTrace('accelerometer', [{ t: 0, x: 1 }, { t: 20, x: 2 }, { t: 40, x: 3 }]);
   await caps.accelerometer.start({ targetId: 'p1', sessionId: 'a' });
-  clock.advance(10);
+  clock.tick(10);
   await caps.accelerometer.start({ targetId: 'p2', sessionId: 'b' });
-  clock.advance(200);
+  clock.tick(200);
 
   const at = (id) => sink.of('accelerometer.reading')
     .filter((r) => r.sessionId === id).map((r) => r.timestamp - T0);
@@ -277,7 +234,7 @@ test('没有 trace 时回落静置基线：加速度计静置读的是重力，�
   const { clock, sink, caps } = setup();
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's', frequency: 100 });
   await caps.magnetometer.start({ targetId: 'm', sessionId: 's', frequency: 100 });
-  clock.advance(10);
+  clock.tick(10);
 
   const acc = sink.of('accelerometer.reading')[0];
   assert.equal(acc.z, DEFAULT_BASELINES.accelerometer.z);
@@ -294,14 +251,14 @@ test('噪声只来自注入的 rng（可复现）；噪声关掉时一次也不�
   });
 
   await caps.gyroscope.start({ targetId: 'g', sessionId: 's', frequency: 100 });
-  clock.advance(10);
+  clock.tick(10);
   const gyro = sink.of('gyroscope.reading')[0];
   assert.deepEqual([gyro.x, gyro.y, gyro.z], [0.5, 2, 3.5], '基线 ± 幅度×(2r-1)，逐轴依次取 rng');
   assert.equal(calls, 3);
 
   await caps.gyroscope.stop({ targetId: 'g', sessionId: 's' });
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's', frequency: 100 });
-  clock.advance(10);
+  clock.tick(10);
   assert.equal(calls, 3, 'noise=0 的传感器不消耗随机序列');
   assert.deepEqual(sink.of('accelerometer.reading')[0].z, DEFAULT_BASELINES.accelerometer.z);
 });
@@ -309,23 +266,23 @@ test('噪声只来自注入的 rng（可复现）；噪声关掉时一次也不�
 test('基线随改随生效（边跑边掰眼镜），trace 中途换只对之后新开的会话生效', async () => {
   const { clock, sink, api, caps } = setup();
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's1', frequency: 100 });
-  clock.advance(10);
+  clock.tick(10);
   assert.equal(sink.of('accelerometer.reading')[0].z, 9.81);
 
   api.setBaseline('accelerometer', { z: 5, x: 1 });
   sink.clear();
-  clock.advance(10);
+  clock.tick(10);
   assert.deepEqual([sink.of('accelerometer.reading')[0].x, sink.of('accelerometer.reading')[0].z], [1, 5]);
 
   // 换 trace 不能把正在跑的会话的时间轴接乱：老会话继续走基线。
   api.loadTrace('accelerometer', TRACE);
   sink.clear();
-  clock.advance(20);
+  clock.tick(20);
   for (const r of sink.of('accelerometer.reading')) assert.equal(r.z, 5);
 
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's2', frequency: 100 });
   sink.clear();
-  clock.advance(100);
+  clock.tick(100);
   const fresh = sink.of('accelerometer.reading').filter((r) => r.sessionId === 's2');
   assert.deepEqual(fresh.map((r) => r.z), TRACE.map((s) => s.z), '新会话才吃到 trace');
 });
@@ -336,7 +293,7 @@ test('同一传感器开两路：频率各算，停一路不影响另一路', as
   const { clock, sink, api, caps } = setup();
   await caps.accelerometer.start({ targetId: 'p1', sessionId: 'a', frequency: 100 });
   await caps.accelerometer.start({ targetId: 'p2', sessionId: 'b', frequency: 50 });
-  clock.advance(40);
+  clock.tick(40);
 
   const count = (id) => sink.of('accelerometer.reading').filter((r) => r.sessionId === id).length;
   assert.equal(count('a'), 4, '100Hz → 10ms');
@@ -345,7 +302,7 @@ test('同一传感器开两路：频率各算，停一路不影响另一路', as
 
   await caps.accelerometer.stop({ targetId: 'p2', sessionId: 'b' });
   sink.clear();
-  clock.advance(40);
+  clock.tick(40);
   assert.equal(count('b'), 0, '被停的那路彻底安静');
   assert.equal(count('a'), 4, '另一路照跑');
 });
@@ -353,24 +310,24 @@ test('同一传感器开两路：频率各算，停一路不影响另一路', as
 test('stop 之后不再发 reading，也不留计时器（引擎重载时野计时器会打到已销毁的 view 上）', async () => {
   const { clock, sink, api, caps } = setup();
   await caps.gyroscope.start({ targetId: 'g', sessionId: 's', frequency: 100 });
-  clock.advance(30);
+  clock.tick(30);
   assert.equal(sink.of('gyroscope.reading').length, 3);
 
   await caps.gyroscope.stop({ targetId: 'g', sessionId: 's' });
   assert.equal(clock.pending(), 0);
   assert.deepEqual(api.activeSessions(), []);
   sink.clear();
-  clock.advance(1_000);
+  clock.tick(1_000);
   assert.deepEqual(sink.names(), []);
 });
 
 test('重开同一路会话不会留下两个计时器同时发（引擎会重启同一 session）', async () => {
   const { clock, sink, caps } = setup();
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's', frequency: 100 });
-  clock.advance(5);
+  clock.tick(5);
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's', frequency: 100 });
   sink.clear();
-  clock.advance(100);
+  clock.tick(100);
   assert.equal(sink.of('accelerometer.reading').length, 10, '还是 10ms 一条，不是双倍');
 });
 
@@ -379,14 +336,14 @@ test('stopAll 清场：宿主重载引擎前必须能把四路传感器一次停
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's', frequency: 100 });
   await caps.gyroscope.start({ targetId: 'g', sessionId: 's', frequency: 100 });
   await caps.absoluteOrientation.start({ targetId: 'o', sessionId: 's', frequency: 100 });
-  clock.advance(30);
+  clock.tick(30);
   assert.equal(api.activeSessions().length, 3);
 
   api.stopAll();
   assert.equal(clock.pending(), 0);
   assert.deepEqual(api.activeSessions(), []);
   sink.clear();
-  clock.advance(1_000);
+  clock.tick(1_000);
   assert.deepEqual(sink.names(), []);
 });
 
@@ -396,7 +353,7 @@ test('injectError：下一次 start 直接报错且不 activate（权限被拒�
   const { clock, sink, api, caps } = setup();
   api.injectError('magnetometer', { error: 'NotAllowedError', message: '用户拒绝了传感器权限' });
   await caps.magnetometer.start({ targetId: 'm', sessionId: 's' });
-  clock.advance(1_000);
+  clock.tick(1_000);
 
   assert.deepEqual(sink.names(), ['magnetometer.error'], '没有 activate，也没有 reading');
   assert.deepEqual(sink.of('magnetometer.error')[0], {
@@ -409,12 +366,12 @@ test('injectError：下一次 start 直接报错且不 activate（权限被拒�
 test('injectError 对进行中的会话在下一个采样点生效：报错后立刻停，不再有 reading', async () => {
   const { clock, sink, api, caps } = setup();
   await caps.gyroscope.start({ targetId: 'g', sessionId: 's', frequency: 100 });
-  clock.advance(25);
+  clock.tick(25);
   assert.equal(sink.of('gyroscope.reading').length, 2);
 
   api.injectError('gyroscope', { error: 'NotReadableError', message: 'IMU 掉线' });
   sink.clear();
-  clock.advance(1_000);
+  clock.tick(1_000);
   assert.deepEqual(sink.names(), ['gyroscope.error']);
   assert.deepEqual(sink.of('gyroscope.error')[0], {
     targetId: 'g', sessionId: 's', error: 'NotReadableError', message: 'IMU 掉线',
@@ -426,7 +383,7 @@ test('afterReadings：先正常发 N 条再挂（模拟跑着跑着掉线，测�
   const { clock, sink, api, caps } = setup();
   api.injectError('accelerometer', { error: 'NotReadableError', message: '', afterReadings: 3 });
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's', frequency: 100 });
-  clock.advance(1_000);
+  clock.tick(1_000);
 
   assert.deepEqual(sink.names(), [
     'accelerometer.activate',
@@ -441,15 +398,15 @@ test('故障是粘的：clearError 之前重试照样失败——真机的权限
   api.injectError('accelerometer', { error: 'NotAllowedError' });
 
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's1' });
-  clock.advance(50);
+  clock.tick(50);
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's2' });
-  clock.advance(50);
+  clock.tick(50);
   assert.deepEqual(sink.names(), ['accelerometer.error', 'accelerometer.error']);
 
   api.clearError('accelerometer');
   sink.clear();
   await caps.accelerometer.start({ targetId: 'a', sessionId: 's3', frequency: 100 });
-  clock.advance(30);
+  clock.tick(30);
   assert.equal(sink.names()[0], 'accelerometer.activate');
   assert.equal(sink.of('accelerometer.reading').length, 3);
 });
@@ -459,7 +416,7 @@ test('故障按传感器隔离：注入陀螺仪不影响加速度计（降级�
   api.injectError('gyroscope', { error: 'NotReadableError' });
   await caps.gyroscope.start({ targetId: 'x', sessionId: 's', frequency: 100 });
   await caps.accelerometer.start({ targetId: 'x', sessionId: 's', frequency: 100 });
-  clock.advance(30);
+  clock.tick(30);
 
   assert.equal(sink.of('gyroscope.reading').length, 0);
   assert.equal(sink.of('gyroscope.error').length, 1);

@@ -10,41 +10,15 @@ import http from 'node:http';
 import { appendFile, copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createChangeBatcher, WATCH_DEBOUNCE_MS, shouldIgnoreWatchPath } from '../lib/node/serve-watch.mjs';
+import { createFakeClock } from './support/fake-clock.mjs';
 import { createServeSandbox } from './support/serve-sandbox.mjs';
 
 const FIXTURE_AIX = new URL('../fixtures/minimal.aix', import.meta.url).pathname;
 
-// ── 假钟：把 setTimeout 变成「手动拨表」 ────────────────────────────────
-
-function fakeClock() {
-  let now = 0;
-  let seq = 0;
-  const timers = new Map();
-  return {
-    now: () => now,
-    setTimeout: (fn, ms) => { seq += 1; timers.set(seq, { at: now + Number(ms || 0), fn }); return seq; },
-    clearTimeout: (h) => { timers.delete(h); },
-    /** 拨表 ms 毫秒，按到点顺序触发。 */
-    tick(ms) {
-      const target = now + ms;
-      for (;;) {
-        const due = [...timers.entries()].filter(([, t]) => t.at <= target).sort((a, b) => a[1].at - b[1].at)[0];
-        if (!due) break;
-        const [handle, timer] = due;
-        timers.delete(handle);
-        now = timer.at;
-        timer.fn();
-      }
-      now = target;
-    },
-    pending: () => timers.size,
-  };
-}
-
 // ── 热重载：变化攒批 ────────────────────────────────────────────────────
 
 test('一次保存的一串 fs 事件只推一次重载', () => {
-  const clock = fakeClock();
+  const clock = createFakeClock();
   const flushes = [];
   const batcher = createChangeBatcher({
     onFlush: (paths) => flushes.push(paths),
@@ -65,7 +39,7 @@ test('一次保存的一串 fs 事件只推一次重载', () => {
 });
 
 test('持续写盘不会把 flush 无限期顶掉（maxWait 兜底）', () => {
-  const clock = fakeClock();
+  const clock = createFakeClock();
   const flushes = [];
   const batcher = createChangeBatcher({
     onFlush: (paths) => flushes.push(paths),
@@ -80,7 +54,7 @@ test('持续写盘不会把 flush 无限期顶掉（maxWait 兜底）', () => {
 });
 
 test('攒批期间没有事件就不推，stop 之后也不会再推', () => {
-  const clock = fakeClock();
+  const clock = createFakeClock();
   const flushes = [];
   const batcher = createChangeBatcher({
     onFlush: (paths) => flushes.push(paths),

@@ -3,38 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createSpeechCapabilities } from '../lib/caps/speech.mjs';
+import { createFakeClock } from './support/fake-clock.mjs';
 
 // ── 测试替身 ────────────────────────────────────────────────────────────
-
-/** 假钟：只有 tick() 才推进时间，delayMs 的行为因此完全可断言。 */
-function createClock(start = 0) {
-  let at = start;
-  let seq = 0;
-  const pending = new Map();
-  return {
-    now: () => at,
-    setTimeout: (fn, ms) => {
-      const id = ++seq;
-      pending.set(id, { due: at + Math.max(0, Number(ms) || 0), fn });
-      return id;
-    },
-    clearTimeout: (id) => { pending.delete(id); },
-    tick(ms) {
-      const target = at + ms;
-      for (;;) {
-        const due = [...pending.entries()]
-          .filter(([, task]) => task.due <= target)
-          .sort((a, b) => a[1].due - b[1].due || a[0] - b[0]);
-        if (!due.length) break;
-        const [id, task] = due[0];
-        pending.delete(id);
-        at = Math.max(at, task.due);
-        task.fn();
-      }
-      at = target;
-    },
-  };
-}
 
 /** 假事件总线：记下 (name, detail)，顺序就是引擎会看到的顺序。 */
 function createBus() {
@@ -51,7 +22,7 @@ function createBus() {
 /** 起一套能力 + 一路已经在聆听的 session，绝大多数用例都从这里开始。 */
 async function listening(opts = {}) {
   const bus = createBus();
-  const clock = createClock(1_000);
+  const clock = createFakeClock({ start: 1_000 });
   const speech = createSpeechCapabilities({
     dispatchEvent: bus.dispatchEvent,
     now: clock.now,
@@ -320,7 +291,7 @@ test('synthesize 必须返回引擎能造 SynthesisStarted 的任务描述（少
 
 test('autoEnd:true 给不关心 TTS 的场景省事：推一拍钟就结束（不能同步结束，引擎还没收下 id）', async () => {
   const bus = createBus();
-  const clock = createClock(1_000);
+  const clock = createFakeClock({ start: 1_000 });
   const speech = createSpeechCapabilities({
     dispatchEvent: bus.dispatchEvent, now: clock.now,
     setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, autoEnd: true,

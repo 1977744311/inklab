@@ -7,6 +7,7 @@ import {
   normalizeHeadPose, wrapDegrees,
 } from '../lib/head-pose.mjs';
 import { createSensorCapabilities } from '../lib/caps/sensors.mjs';
+import { createFakeClock } from './support/fake-clock.mjs';
 
 const DEG = 180 / Math.PI;
 const near = (actual, expected, eps = 1e-3) => assert.ok(Math.abs(actual - expected) < eps, `${actual} ≉ ${expected}`);
@@ -69,39 +70,29 @@ test('normalizeHeadPose 折回偏航、夹住俯仰、容忍脏值', () => {
 });
 
 test('applyHeadPose 立刻改正在跑的会话，并接管放完停住的轨迹', () => {
-  let nowMs = 0;
-  const timers = [];
+  const clock = createFakeClock();
   const events = [];
   const api = createSensorCapabilities({
     dispatchEvent: (name, detail) => events.push({ name, detail }),
-    now: () => nowMs,
-    setTimeout: (fn, ms) => { const t = { at: nowMs + ms, fn }; timers.push(t); return t; },
-    clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
+    now: clock.now,
+    setTimeout: clock.setTimeout,
+    clearTimeout: clock.clearTimeout,
   });
-  const advance = (ms) => {
-    const until = nowMs + ms;
-    for (;;) {
-      timers.sort((a, b) => a.at - b.at);
-      if (!timers.length || timers[0].at > until) break;
-      const t = timers.shift(); nowMs = t.at; t.fn();
-    }
-    nowMs = until;
-  };
   const last = (sensor) => events.filter((e) => e.name === `${sensor}.reading`).at(-1)?.detail;
 
   api.loadTrace('absoluteOrientation', [{ t: 0, x: 0, y: 0, z: 0, w: 1 }, { t: 20, x: 0.1, y: 0, z: 0, w: 0.995 }]);
   api.capabilities.absoluteOrientation.start({ targetId: 't', sessionId: 'o', frequency: 60 });
   api.capabilities.accelerometer.start({ targetId: 't', sessionId: 'a', frequency: 60 });
-  advance(200);
+  clock.tick(200);
   const stalled = events.length;
-  advance(200);
+  clock.tick(200);
   assert.equal(events.filter((e) => e.name === 'absoluteOrientation.reading').length, 2, '轨迹放完就停');
   assert.ok(events.length > stalled, '加速度计的基线会话还在发');
 
   const pose = { yaw: 20, pitch: -10, roll: 0 };
   const readings = applyHeadPose(api, pose, { takeover: true });
   assert.deepEqual(readings, headPoseReadings(pose));
-  advance(100);
+  clock.tick(100);
   const q = last('absoluteOrientation');
   near(q.x, readings.absoluteOrientation.x); near(q.y, readings.absoluteOrientation.y); near(q.w, readings.absoluteOrientation.w);
   near(last('accelerometer').z, readings.accelerometer.z);
