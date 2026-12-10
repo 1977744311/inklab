@@ -1,4 +1,4 @@
-// 发布包的内容：只带宿主与夹具。
+// package.json 与发布包的内容：没有运行时依赖，`npm test` 带超时；包里只带宿主与夹具。
 // 引擎二进制与 runtimes.lock.json 清单是本机状态、本机 LLM 配置是私人的、e2e 跑测产物是可再生的——
 // 它们都不许混进包里。npm 的 `files` 白名单优先于 .gitignore，所以光靠 .gitignore 挡不住，得实测。
 import test from 'node:test';
@@ -16,6 +16,11 @@ test('零运行时依赖：package.json 不声明任何依赖字段（devDepende
   for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies', 'bundleDependencies', 'bundledDependencies']) {
     assert.equal(pkg[field], undefined, `${field} 不许出现：InkLab 随包只带自己的代码，装上就能跑`);
   }
+});
+
+test('npm test 带单用例超时：被测代码回归时，等不到的 promise 要变红，不能让整次测试永远挂着', async () => {
+  const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
+  assert.match(pkg.scripts.test, /--test-timeout=[1-9]\d*\b/, 'node --test 默认没有超时，CI 上只能干等平台的作业超时');
 });
 
 test('npm pack 只带该带的：跑过 e2e 的残留、引擎二进制、本机配置都进不了包', async (t) => {

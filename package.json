@@ -38,7 +38,7 @@
     "inklab-device": "bin/inklab-device.mjs"
   },
   "scripts": {
-    "test": "node --test \"__tests__/*.test.mjs\"",
+    "test": "node --test --test-timeout=120000 \"__tests__/*.test.mjs\"",
     "lint": "eslint .",
     "start": "node bin/inklab.mjs",
     "engine": "node bin/inklab-engine.mjs",
