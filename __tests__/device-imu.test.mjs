@@ -99,6 +99,7 @@ test('实时下发：没连上就说；连上后按轨迹（可截段、可只�
   await imu.sendLive({ type: 'error', sensor: 'gyroscope', error: 'NotReadableError', afterReadings: 20 });
   assert.deepEqual(sent[1], { type: 'error', sensor: 'gyroscope', error: 'NotReadableError', message: '', afterReadings: 20 });
   await assert.rejects(imu.sendLive({ type: 'clear', sensor: 'compass' }), /不认识的传感器/);
+  await assert.rejects(imu.sendLive({ type: 'error', sensor: 'compass' }), /不认识的传感器/);
   await assert.rejects(imu.sendLive({ type: 'dance' }), /不支持的实时命令/);
   socket.onMessage(JSON.stringify({ type: 'state', sessions: [{ sensor: 'absoluteOrientation', source: 'trace' }] }));
   socket.onMessage(JSON.stringify({ type: 'ended', sensor: 'absoluteOrientation' }));

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createVisionOcr } from '../lib/node/device-ocr.mjs';
@@ -44,7 +45,9 @@ test('macOS：第一次用时编译一次，之后都走编译出的二进制；
   assert.deepEqual(compiles[0].args.slice(0, 2), ['swiftc', compiles[0].args[1]]);
   assert.match(compiles[0].args[1], /device-ocr\.swift$/);
   const binary = compiles[0].args.at(-1);
-  assert.ok(binary.startsWith(join(dir, 'inklab-vision-')), '二进制按源码哈希命名，放在临时目录');
+  const source = await readFile(new URL('../lib/node/device-ocr.swift', import.meta.url));
+  assert.equal(binary, join(dir, `inklab-vision-${createHash('sha256').update(source).digest('hex').slice(0, 16)}`),
+    '二进制按源码哈希命名、放在临时目录：源码一改就重新编译，不会沿用旧二进制');
   assert.deepEqual(calls.filter((c) => c.file !== 'xcrun').map((c) => [c.file, c.args]), [[binary, ['/tmp/a.png']], [binary, ['/tmp/b.png']]]);
 });
 

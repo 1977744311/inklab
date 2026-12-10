@@ -2,6 +2,7 @@
 // 字段名与路由前缀是它们之间的契约，写歪了不会当场报错（页面只是少一块内容），所以起真服务钉住。
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createServeSandbox, laneRow } from './support/serve-sandbox.mjs';
@@ -75,7 +76,8 @@ test('manifest 顶层字段与口径：宿主页面和 e2e runner 都按这些�
     assert.equal(info.source.name, 'app');
     assert.deepEqual(info.config.allowExternal, []);
     assert.equal(info.config.players, 1);
-    assert.match(info.config.storageNamespace, /^inklab-[0-9a-f]{16}$/);
+    // 兼容面：它是浏览器里每个玩家席位的存储前缀，换了算法等于让用户已存的数据全部「消失」。
+    assert.equal(info.config.storageNamespace, `inklab-${createHash('sha256').update(info.source.path).digest('hex').slice(0, 16)}`);
     assert.deepEqual(info.llm, { endpoint: null, model: null, apiKey: null });
     assert.deepEqual(info.engine, { version: '9.9.9', build: null, wasmSha256: 'b'.repeat(64) });
   });

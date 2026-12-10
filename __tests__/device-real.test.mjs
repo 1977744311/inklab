@@ -2,14 +2,16 @@
 // 全部用假 adb，不需要眼镜；样本取自 RG1（Android 12，Ink 0.20.0-rc）实测输出。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { deviceWarnings, INFO_SCRIPT, parseDeviceInfo } from '../lib/node/device-info.mjs';
 import { GESTURES, KEY_TO_GESTURE, gestureScript, profileById, touchpadProfileFor } from '../lib/node/device-input.mjs';
 import {
-  assistantLogCommand, assistantProgress, closeAssistant, developCall, installAgent, instanceReady, openAgent, parseDevelopResult, parseDeveloperManifest, presentedSince, returnBegunSince,
+  assistantLogCommand, assistantProgress, buildPackage, closeAssistant, developCall, installAgent, instanceReady, openAgent, parseDevelopResult, parseDeveloperManifest, presentedSince, returnBegunSince,
   parseProviderReply, projectAgent, projectSlug, requireNoError, withDeveloperMode,
 } from '../lib/node/device-agent.mjs';
 import { createDeviceService } from '../lib/node/device-service.mjs';
@@ -104,6 +106,33 @@ test('调试包身份：ID 默认 develop.rokid.inklab.<项目>，名字带（�
   assert.equal(projectAgent({ appDir: '/x/app', device: { agentId: 'develop.rokid.mine.dev', agentName: '自定' } }).agentName, '自定');
   assert.throws(() => projectAgent({ appDir: '/x/app', device: { agentId: 'com.example.app' } }), /develop\.rokid/);
   assert.throws(() => projectAgent({ appDir: '/x/app', device: { agentId: 'develop.rokid.single' } }), /<业务>\.<id>/, '官方要求 develop.rokid.<业务>.<id>');
+});
+
+test('打包：.aix 直接用、源码目录交给 aiui build；两条路都按产物字节算 md5（真机靠它认「装的是不是这一份」）', async () => {
+  const md5Of = (bytes) => createHash('md5').update(bytes).digest('hex');
+  const minimalAix = fileURLToPath(new URL('../fixtures/minimal.aix', import.meta.url));
+  const aix = await readFile(minimalAix);
+  const direct = await buildPackage(minimalAix, { execute: async () => { throw new Error('给了 .aix 就不该调用 aiui'); } });
+  assert.deepEqual({ md5: direct.md5, bytes: direct.bytes, version: direct.version }, { md5: md5Of(aix), bytes: aix.length, version: null });
+  await direct.cleanup();
+  assert.deepEqual(await readFile(direct.aixPath), aix, '用户给的 .aix 不能被清理掉');
+
+  const built = Buffer.from('fake aix bytes');
+  const calls = [];
+  const execute = async (file, args) => {
+    calls.push([file, ...args]);
+    const out = args[args.indexOf('--out') + 1];
+    const name = args[args.indexOf('--name') + 1];
+    await writeFile(join(out, `${name}.aix`), built);
+    await writeFile(join(out, `${name}.build.json`), JSON.stringify({ version: '1.2.3' }));
+    return { stdout: '' };
+  };
+  const pkg = await buildPackage('/x/app', { name: 'demo', aiui: 'aiui-test', execute });
+  assert.deepEqual(calls.map(([file, command]) => [file, command]), [['aiui-test', 'build']]);
+  assert.deepEqual({ md5: pkg.md5, bytes: pkg.bytes, version: pkg.version }, { md5: md5Of(built), bytes: built.length, version: '1.2.3' });
+  assert.deepEqual(await readFile(pkg.aixPath), built);
+  await pkg.cleanup();
+  await assert.rejects(readFile(pkg.aixPath), { code: 'ENOENT' });
 });
 
 test('inklab.config.json 的 device 段：校验 agentId 前缀与类型', async () => {

@@ -14,10 +14,10 @@
 | T-002 | 无人用的导出（AST 精确统计：9 个真死、8 个只靠测试续命、62 个仅本模块自用） | `architecture.test.mjs`「每个导出都有人用」；真死与续命项已删，仅自用项容忍（见 D-004） | H | L | done（B03） |
 | T-003 | 无人调用的兼容层：`parseArgs().appDir`、manifest 与返回值里的 `appDir`/`input` 重复字段、宿主 `info.appDir` 回退、`serve.walk`、`state.inputScope`、`fetch-engine` 的 `ENGINE_ROOT`/`LOCK_PATH`。**例外**：`createInkLabServer({ appDir })` 有下游真实调用方，保留并加测试 | `rg -n "\bappDir\b\|inputScope"` | M | L | done（B03） |
 | T-004 | 只有测试在用的导出（`toJSON`、`explainStampDiff`、`teardownSince`、`compositeLightingCanvas`、`scenarioById`、`extractDevtoolsWsUrl` 转出口、`nullDeviceLogs`、合约常量） | 同 T-002 | L | L | done（B03） |
-| T-010 | `sleep` 在 lib/node 里定义 4 次、内联 3 次、宿主内联 2 次 | `rg -n "setTimeout\(r(esolve)?, " lib host` | M | L | todo |
-| T-011 | 单次 SHA-256 十处各写各的（含 4 个本地 `sha256` 小函数） | `rg -n "createHash\('sha256'\)" lib` | M | L | todo |
+| T-010 | `sleep` 在 lib/node 里定义 4 次、内联 3 次、宿主内联 2 次 | `rg -n "setTimeout\(r(esolve)?, " lib host` | M | L | done（B11：Node 侧一律 `node:timers/promises` 的 `setTimeout as sleep`——4 份本地定义、3 处内联、`device-driver` 的默认实现都删了；`stage.js` 传给 `createDriver` 的 `sleep` 与它的默认值逐字相同，也删了。浏览器侧剩 `driver`/`media` 两个可注入的默认值与宿主两处一行内联，见 D-008；`e2e.mjs` 里等 Chrome 退出的竞速、`device-scenarios` 的超时拒绝是另一种语义，不算 sleep） |
+| T-011 | 单次 SHA-256 十处各写各的（含 4 个本地 `sha256` 小函数） | `rg -n "createHash\('sha256'\)" lib` | M | L | done（B11：`lib/node/hash.mjs` 的 `sha256Hex`/`md5Hex`，13 处〔含 `project-source` 的 `digest(algorithm, bytes)`、`device-agent` 的 `md5Of`〕迁完；ESLint 禁止 `createHash('sha256'\|'md5')`。留下两处有理由的：`npm-engine` 的完整性校验按清单里声明的算法动态取，`project-source.snapshotHash` 是边遍历边喂的增量哈希〔带说明的 eslint-disable〕） |
 | T-012 | ADB / FFMPEG 可执行文件路径解析 12 处各自读 `process.env.ADB`，执行选项（timeout/maxBuffer）各写各的 | `rg -n "process\.env\.(ADB\|FFMPEG)" lib` | H | M | done（B08：`ADB` 只在 `adb.mjs` 读，ESLint 守着；`FFMPEG`/`AIUI` 各只有一处读取，不动） |
-| T-013 | 目录遍历 `walk` 有 3 份（serve 的一份已无人用） | `rg -n "function walk" lib` | L | L | todo |
+| T-013 | 目录遍历 `walk` 有 3 份（serve 的一份已无人用） | `rg -n "function walk" lib` | L | L | done（B11，收窄：`serve` 那份已随 T-003 删除；剩下的两份语义不同，不合并，见 D-009；顺手删掉 `imu-build.walk` 从没被读过的 `base` 形参） |
 | T-014 | 本机状态路径（`ROOT`、`runtimes.lock.json`、`.engine`、`llm.local.json`、`.runs`）在 serve/fetch-engine/matrix/device-e2e 各拼一次；cacheDir 越界检查两份；引擎产物文件名 `ink-glue.js`/`engine.wasm` 散落 6 处（含宿主 URL） | `rg -n "runtimes\.lock\.json\|ink-glue\.js\|engine\.wasm" lib host` | H | M | done（B04：`paths.mjs`、`engine-store.mjs`、`LANE_FILES`，ADR-0003） |
 | T-015 | 「请求的运行时 → lane」有 3–4 套实现（`resolveRuntimeId`/`selectRuntimeIds`/`e2e.resolveRequestedRuntimes`/`matrix`），另有 5 处各自从 manifest 里滤「本机可用的 lane」 | `rg -n "resolveRuntimeId\|selectRuntimeIds\|resolveRequestedRuntimes"` | H | M | done（B05：`resolveRuntimeNames`、`manifestRuntimeRegistry`；matrix 与其余入口「按整份清单 / 按本机可用」的差别仍是 Q-006） |
 | T-016 | 多玩家个数 `player-count` 在宿主 5 处各自从 `location.search` 解析 | `rg -n "player-count" host` | M | L | todo |
@@ -26,10 +26,10 @@
 | T-019 | 宿主 UI 重复：主题应用（`prefs.js` vs `device.js`）、`$` 取元素 4 份 | `rg -n "const \$ =" host` | L | L | todo |
 | T-020 | `serve.mjs` 696 行混了静态服务策略、热重载批处理、LLM 配置合并+转发、运行时注册表、设备路由接线；多个纯函数只为单测而导出 | 见 map.md「大模块」 | H | M | done（B07：拆出 `serve-static`/`serve-llm`/`serve-watch`，`serve.mjs` 只剩装配与入口校验；运行时注册表 `loadRuntimeRegistry` 是 serve 独用，留在原处） |
 | T-021 | `device-service.mjs` 839 行：HTTP 路由层、OCR 编译、对照报告、ADB 设备枚举、会话编排同居一文件 | 同上 | H | M | done（B08 收走 ADB 枚举；B09 拆出 HTTP 面 `device-http`、场景与对照页 `device-scenarios`、OCR `device-ocr`，余 567 行是同一份会话状态上的操作，见 D-005） |
-| T-022 | `e2e.mjs` 882 行：参数、LLM 场景计划/录像、产物落盘、编排混在一起 | 同上 | M | M | todo |
+| T-022 | `e2e.mjs` 876 行：参数、LLM 场景计划/录像、产物落盘、编排混在一起 | 同上 | M | M | todo |
 | T-023 | `fetch-engine.mjs` 兼 CLI、站点发现编排、下载同步、清单写入；`engine-update` 为取一个函数动态 import 整个 CLI 模块 | 同上 | M | M | todo |
 | T-024 | `device-e2e.onlySerial` 与 `device-service.enable` 各写一遍「只有一副眼镜就自动选」「无线重连」 | `rg -n "soleDeviceSerial\|reconnectRemembered"` | M | M | done（B08：`readyDevices` 一份；`adb.mjs` 收走列设备与单设备选择） |
-| T-025 | 同一语义的小重复：`GRAVITY`/`9.81`、JPEG mime、`SENSOR_NAMES` 与 `TRACE_SENSORS`、`camera-mode`/`bluetooth-mode` 的 normalize 同形（B10 的 `host-markup.test.mjs` 已守住预览/光照/相机/蓝牙/IMU 模式下拉；传感器名下拉 `index.html`/`device.html` 里各手写一份，迁完传感器名表后并入） | `rg -n "9\.81\|image/jpeg"` | L | L | todo |
+| T-025 | 同一语义的小重复：`GRAVITY`/`9.81`、JPEG mime、`SENSOR_NAMES` 与 `TRACE_SENSORS`、`camera-mode`/`bluetooth-mode` 的 normalize 同形 | `rg -n "9\.81\|image/jpeg"` | L | L | done（B10/B11：`SENSOR_NAMES`（原 `TRACE_SENSORS` 与之逐项相同）与 `GRAVITY`（三处各写各的）都进 `caps/contract.mjs`；页面里预览/光照/相机/蓝牙/IMU 模式与传感器名下拉由 `host-markup.test.mjs` 对账；JPEG mime 与两个模式模块的同形 normalize 不合并，见 D-010） |
 | T-026 | 长按镜腿有两份实现（`driver.mjs` 虚拟时钟 / `host/inklab/input.js` 真实时钟） | `rg -n "longPress" lib host` | M | M | todo |
 | T-027 | 宿主大文件：`console.js`（传感器/蓝牙块）、`stage.js`（`bootStage`）、`device.js`（hybrid 块） | 见 map.md | M | M | todo |
 
@@ -43,7 +43,7 @@
 | T-051 | serve 层缺行为基线：manifest 字段与路由表、LLM 配置到转发、热重载的 SSE 接线都没有端到端断言，拆 `serve.mjs`（T-020）无从验证 | 新增 `serve-{manifest,llm,watch}.test.mjs` | H | M | done（B06） |
 | T-050 | `/engine/*`（指向默认 lane 的旧别名路由）仓库内外都没有调用方，只剩 `serve-security` 测试里的路径；属于对外 HTTP 面 | `rg "/engine/" lib host __tests__` | L | L | todo（动手前再核一遍下游） |
 | T-049 | 自动化面契约：下游在用的 `window.__inklab` 方法名（`stages`、`startRecording`、`stopRecording`、`recording`、`driver`、`runScenario`、`press`）与 `state` 字段（`previewMode`、`lighting`）有测试钉住；与 docs/guide.md 的自动化面对账 | 新增契约测试 | M | L | todo |
-| T-041 | 规范实现的防回归：禁止再写本地 `sleep`/单次 `sha256`/`process.env.ADB`；浏览器侧禁 `lib/node` | ESLint `no-restricted-syntax`/`no-restricted-imports`（只用核心规则；B04 已建好这一条规则，往里加即可；已管本机状态字面量与 adb 可执行文件〔B08〕，`sleep`/`sha256` 待 T-010/T-011 迁完再加） | H | L | doing |
+| T-041 | 规范实现的防回归：禁止再写本地 `sleep`/单次 `sha256`/`process.env.ADB`；浏览器侧禁 `lib/node` | ESLint `no-restricted-syntax`（只用核心规则；B04 起一条规则，往里加即可：本机状态字面量、lane 文件名、adb 可执行文件〔B08〕、单次 sha256/md5 摘要〔B11〕）；浏览器侧不碰 Node 由 `architecture.test.mjs` 守；`sleep` 不加守卫，见 D-011 | H | L | done |
 | T-042 | 发布包无运行时依赖（`dependencies`/`peerDependencies` 为空） | `package.test.mjs` | M | L | todo |
 | T-043 | `README.md` 与 `README.zh-CN.md` 的章节标题一一对应 | `architecture.test.mjs` | M | L | todo |
 | T-044 | 兼容面契约测试：录像键归一化 + `CASSETTE_VERSION`、基线指纹输入字段 | `caps-llm`/`stamp` 契约用例 | H | M | todo |
@@ -67,6 +67,10 @@
 
 | ID | 事项 | 理由 |
 | --- | --- | --- |
+| D-011 | 给 `sleep` 一行式加 ESLint 守卫 | `no-restricted-syntax` 同名规则后者整体覆盖前者：只管 `lib/node` 就得另开一块，把前面所有选择器和 `ignores` 复制一遍（或给浏览器侧那四处一行式各加豁免）；而回归的代价只是「又多一份一行代码」，不涉及兼容面、数据或行为，`node:timers/promises` 又是平台自带的惯用法，评审里一眼可见 |
+| D-010 | 合并 JPEG mime 常量（`browser-camera.mjs` 与 `caps/media.mjs` 各一份）、合并 `camera-mode`/`bluetooth-mode` 两个同形的 normalize | `browser-camera.mjs` 是不依赖别的模块的叶子，为一个字符串常量去 import 整个假媒体实现是倒挂；两个模式模块各二十行、取值域不同，合并成「模式解析器工厂」是为形式统一而新增抽象 |
+| D-009 | 合并 `project-source.walk` 与 `imu-build.walk` | 前者返回工程里**全部**文件的相对路径（排序、含隐藏与依赖目录，由 bundle 规则再筛），后者只收 `.mjs/.js/.ink`、返回绝对路径并跳过隐藏/依赖/测试目录；合并要么加一串选项、要么改变其中一方的结果 |
+| D-008 | 为浏览器侧的 `sleep` 另立公共模块（`driver.mjs`/`caps/media.mjs` 的可注入默认值、`players.js`/`device.js` 两处一行内联） | `lib/caps` 只能依赖 `lib/caps`，`media.mjs` 的默认值进不了公共模块；`driver.mjs` 的默认值本身就是注入点；宿主两处是一行内联。为共用一行实现新增一个模块，调用方照样要 import 它，复杂度没降 |
 | D-007 | 为默认光照 `absolute-dark`、默认预览 `studio` 抽 `DEFAULT_*` 常量（现散在 `lighting.mjs` 回落、`state.js`、`e2e.mjs`、`matrix.mjs`、宿主 `e2e.js` 等十来处） | 两个默认值是对外契约（`last-run.json` 的 `preview`/`lighting` 字段、`?preview=`/`?lighting=` 缺省、「默认回归证据对齐 Studio 黑底」有测试钉死），改了就是破坏性变更，不是「改一处」的维护场景；抽常量只增加一层间接 |
 | D-006 | 用声明式旗标表或 `node:util.parseArgs` 取代 5 套手写解析循环 | 五个命令的缺值/未知旗标/数字解析语义各不相同（`serve` 吞未知旗标即 Q-004，e2e 报错退出 2，`inklab-device` 报英文 `Unknown argument`，`--port` 一个会得 `NaN` 一个回落 0，`--llm` 缺值静默忽略），统一表格要么改行为、要么把这些差异搬进每个旗标的选项里，表比循环更长；`util.parseArgs` 还会改变错误文案与 `--x=y` 写法的接受面。真正重复的部分（合法值清单）已经在 B10 收成一份 |
 | D-005 | 继续拆 `createDeviceService` 闭包（推送管线、场景运行、录像落盘各成模块） | 它们共享同一份可变会话状态（lease/operation/serial/pushState/imu/logs）：拆出去要么传一串 getter/setter，要么模块间共享可变对象，复杂度只是搬家。无状态的部分（HTTP 面、OCR、场景装载、对照页）已在 B09 拆出 |

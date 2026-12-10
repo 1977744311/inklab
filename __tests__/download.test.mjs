@@ -166,11 +166,14 @@ test('重试耗尽后抛出最后一次的错误，请求次数 = 首次 + retri
   });
 });
 
-test('重试前的等待逐次翻倍', async () => {
+test('重试前的等待逐次翻倍，而且真的等了', async () => {
   await withServer([status(503)], async ({ url }) => {
     const delays = [];
-    await assert.rejects(download(url, { retries: 3, backoffMs: 5, onRetry: (r) => delays.push(r.delayMs) }));
-    assert.deepEqual(delays, [5, 10, 20]);
+    const started = performance.now();
+    await assert.rejects(download(url, { retries: 3, backoffMs: 30, onRetry: (r) => delays.push(r.delayMs) }));
+    assert.deepEqual(delays, [30, 60, 120]);
+    // 三次重试前合计要等 210ms；定时器可能比整点早几毫秒触发，留足余量，没等的话几毫秒就跑完了
+    assert.ok(performance.now() - started >= 150, '每次重试前真的等了');
   });
 });
 

@@ -371,7 +371,6 @@ function driverView(stage) {
 export function makeDriver(stage, extra = {}) {
   return createDriver({
     view: driverView(stage),
-    sleep: (ms) => new Promise((r) => { setTimeout(r, ms); }),
     screenshot: (name) => {
       const primary = snapshot(name, stage);
       // driver 的权威返回仍是当前 lane（E2E 基线不变）；手动多 lane 场景同时把其余画面

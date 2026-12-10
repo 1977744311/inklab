@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -55,6 +56,7 @@ test('系统重用已退出工作台的 PID 时仍可回收旧锁', { skip: proc
   t.after(() => rm(root, { recursive: true, force: true }));
   acquireDeviceLock('SN', { project: 'old' }, root);
   const [slot] = await readdir(root);
+  assert.equal(slot, createHash('sha256').update('SN').digest('hex'), '锁目录名跨进程、跨版本共用：算法一变，新旧工作台就互相看不见对方的占用');
   const [marker] = await readdir(join(root, slot));
   const file = join(root, slot, marker);
   const previous = JSON.parse(await readFile(file));

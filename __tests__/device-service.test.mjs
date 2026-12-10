@@ -75,6 +75,7 @@ test('explicit selected device, fixed argv, and unmodified raw PNG evidence', as
   assert.equal(shot.source, 'adb-raw-png');
   assert.deepEqual({ width: shot.width, height: shot.height }, { width: 1, height: 1 });
   assert.equal(shot.ocr.text, '完成3组');
+  assert.equal(shot.sha256, createHash('sha256').update(png).digest('hex'));
   assert.equal(pngMetadata(png).sha256, shot.sha256);
   await assert.rejects(service.manual({ command: 'shell', value: 'reboot' }), /不支持/);
   await assert.rejects(service.manual({ command: 'key', value: 'right; reboot' }), /不支持/);

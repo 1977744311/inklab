@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { GRAVITY } from '../lib/caps/contract.mjs';
 import {
   createSquatAccelerometerTrace, createHeadGestureOrientationTrace, parseSensorTraceJson,
 } from '../lib/sensor-trace.mjs';
@@ -8,6 +9,7 @@ import {
 test('合成深蹲 trace 先静止再产生明确周期运动，时间戳单调', () => {
   const samples = createSquatAccelerometerTrace({ reps: 2, hz: 20, stillMs: 1000, periodMs: 1000 });
   assert.equal(samples.length, 61);
+  assert.equal(samples[0].y, GRAVITY, '起点就是静置的重力读数：和模拟器、头姿共用同一个重力常量');
   assert.ok(samples.every((sample, i) => i === 0 || sample.t > samples[i - 1].t));
 
   const stillY = samples.filter((sample) => sample.t < 1000).map((sample) => sample.y);

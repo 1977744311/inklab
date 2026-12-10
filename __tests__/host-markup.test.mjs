@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import { LIGHTING_PROFILES, PREVIEW_MODES } from '../lib/lighting.mjs';
 import { CAMERA_MODES } from '../lib/camera-mode.mjs';
 import { BLUETOOTH_MODES } from '../lib/bluetooth-mode.mjs';
+import { SENSOR_NAMES } from '../lib/caps/contract.mjs';
 import { IMU_MODES } from '../lib/node/imu-build.mjs';
 
 const read = (file) => readFile(new URL(`../host/${file}`, import.meta.url), 'utf8');
@@ -29,5 +30,12 @@ const SELECTS = [
 for (const [file, id, expected] of SELECTS) {
   test(`${file} 的 #${id} 选项与权威列表一致`, async () => {
     assert.deepEqual(optionValues(await read(file), id), [...expected]);
+  });
+}
+
+// 传感器下拉：每个页面自己排顺序，只要求不多不少。
+for (const [file, id] of [['index.html', 'sensor-pick'], ['device.html', 'imu-fault-sensor']]) {
+  test(`${file} 的 #${id} 列出全部传感器名，一个不多一个不少`, async () => {
+    assert.deepEqual(optionValues(await read(file), id).sort(), [...SENSOR_NAMES].sort());
   });
 }

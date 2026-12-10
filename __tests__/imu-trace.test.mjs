@@ -86,7 +86,9 @@ test('录制行：拼回轨迹，按真机时间戳；段落、标记、最近 N
   rec.push(line({ ev: 'segment', phase: 'end', id: 'nod', ts: 44448030 }));
   rec.push(line({ ev: 'error', s: 'magnetometer', error: 'OperationError', message: 'unsupported' }));
   rec.push(decodeRecordLine(`${RECORD_PREFIX}{"v":1,"s":"accelerometer","r":[[1,`));
+  rec.push(line({ s: 'compass', r: [[44448005, 1, 2, 3]] }));
   const stats = rec.stats();
+  assert.equal(stats.sensors.compass, undefined, '不认识的传感器的行丢掉');
   assert.equal(stats.sensors.absoluteOrientation.samples, 3);
   assert.equal(stats.sensors.accelerometer.samples, 2, '轴数不对的行丢掉');
   assert.equal(stats.broken, 1);
