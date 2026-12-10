@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseMatrixArgs, conformanceTable, visualDiffs, e2eChildArgs } from '../lib/node/matrix.mjs';
+import { parseMatrixArgs, conformanceTable, visualDiffs, e2eChildArgs, e2eChildEnv } from '../lib/node/matrix.mjs';
+import { shouldCheck } from '../lib/node/engine-update.mjs';
 import { parseE2eArgs } from '../lib/node/e2e.mjs';
 
 test('矩阵参数支持多 runtime、多场景与全光照', () => {
@@ -42,6 +43,13 @@ test('矩阵交给 e2e 子进程的命令行：e2e 的参数解析原样认得�
   assert.equal(full.llm, 'replay');
   assert.equal(full.cassette, 'e2e/c.json');
   assert.equal(full.netGuard, false);
+});
+
+test('矩阵起的 e2e 子进程不再检查新引擎：它的环境让 shouldCheck 判「不查」，其余照样继承', () => {
+  const env = e2eChildEnv({ PATH: '/usr/bin', INKLAB_UPDATE: 'force' });
+  assert.equal(shouldCheck({ env, now: 0, checkedAt: 0 }), false, '连 INKLAB_UPDATE=force 也压得住');
+  assert.equal(env.PATH, '/usr/bin');
+  assert.equal(shouldCheck({ env: { PATH: '/usr/bin' }, now: 0, checkedAt: 0 }), true, '对照：不经 e2eChildEnv 的环境照常会查');
 });
 
 test('conformance 表按 feature 对齐 lane，未观测不冒充 unsupported', () => {

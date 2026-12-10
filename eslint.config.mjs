@@ -28,7 +28,7 @@ export default [
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    // 单一出处：本机状态放在哪、一条 lane 在盘上叫什么、adb 可执行文件怎么定、单次摘要怎么算、Host 头是不是回环名、文本 / JSON 回复与事件流（SSE）怎么写、按键的 Android 键码、设备序列号与 agentId 的文法、路径是不是 .aix 包的判断，只在定义它们的模块里写，别处 import
+    // 单一出处：本机状态放在哪、一条 lane 在盘上叫什么、adb 可执行文件怎么定、单次摘要怎么算、Host 头是不是回环名、文本 / JSON 回复与事件流（SSE）怎么写、按键的 Android 键码、设备序列号与 agentId 的文法、路径是不是 .aix 包的判断、LLM 的三个环境变量名与 INKLAB_NO_UPDATE（读与写分在两个模块里的环境变量名），只在定义它们的模块里写，别处 import
     // （见 docs/architecture/map.md §5）。新增这类约束都加在这一个 no-restricted-syntax 里：同名规则后者整体覆盖前者。
     files: ['lib/**/*.mjs', 'host/**/*.js', 'bin/**/*.mjs', 'scenarios/**/*.mjs'],
     ignores: ['lib/node/paths.mjs', 'lib/runtime-lock.mjs', 'lib/node/adb.mjs', 'lib/node/hash.mjs', 'lib/node/loopback.mjs', 'lib/node/reply.mjs', 'lib/node/device-input.mjs'],
@@ -71,6 +71,14 @@ export default [
         {
           selector: "Literal[regex.pattern=/^\\\\\\.aix\\$$/i], BinaryExpression[right.value=/^\\.aix$/i], CallExpression[callee.property.name='endsWith'][arguments.0.value=/^\\.aix$/i]",
           message: '路径是不是 .aix 发布包用 lib/aix.mjs 的 isAixPath()，别另写一份后缀判断。',
+        },
+        {
+          selector: 'Literal[value=/^INKLAB_LLM_(API_KEY|ENDPOINT|MODEL)$/], MemberExpression[property.name=/^INKLAB_LLM_(API_KEY|ENDPOINT|MODEL)$/], Property[key.name=/^INKLAB_LLM_(API_KEY|ENDPOINT|MODEL)$/]',
+          message: 'LLM 的环境变量名用 lib/caps/llm.mjs 的 API_KEY_ENV / ENDPOINT_ENV / MODEL_ENV，别再抄一份字面量。',
+        },
+        {
+          selector: "Literal[value='INKLAB_NO_UPDATE'], MemberExpression[property.name='INKLAB_NO_UPDATE'], Property[key.name='INKLAB_NO_UPDATE']",
+          message: '「不检查新引擎」的环境变量名用 lib/node/engine-update.mjs 的 NO_UPDATE_ENV，别再抄一份字面量。',
         },
       ],
     },

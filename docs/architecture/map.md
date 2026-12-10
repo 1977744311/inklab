@@ -57,9 +57,10 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `runtimes.lock.json`（仓库根，git 忽略） | 路径 `paths.mjs` 的 `RUNTIMES_LOCK_PATH`；读写 `engine-store.mjs`（写只有 `fetch-engine.mjs`） | |
 | `.engine/`（`INKLAB_ENGINE_DIR` 可改） | `paths.mjs` 的 `engineCacheDirectory()`；lane 目录与文件名 `engine-store.mjs`、`LANE_FILES` | 宿主按 `/runtimes/<id>/<LANE_FILES 的名字>` 取 |
 | `INKLAB_RUNTIME`、`INKLAB_APP_ID` | `serve.mjs` | |
-| `INKLAB_LLM_{ENDPOINT,MODEL,API_KEY,API_KEY_FILE}` | `serve-llm.mjs` | |
+| `INKLAB_LLM_{ENDPOINT,MODEL,API_KEY}` | 名字只在 `lib/caps/llm.mjs` 定义（`ENDPOINT_ENV`、`MODEL_ENV`、`API_KEY_ENV`，ESLint 守着）；`serve-llm.mjs` 读 `process.env`，能力模块读 `opts.env` | |
+| `INKLAB_LLM_API_KEY_FILE` | `serve-llm.mjs`（唯一读取点） | 只有宿主转发读密钥文件，能力模块不认它 |
 | `INKLAB_CHROME` | `e2e-browser.mjs` | |
-| `INKLAB_NO_UPDATE`、`INKLAB_UPDATE`、`INKLAB_NPM_REGISTRY` | `engine-update.mjs`、`npm-engine.mjs`、`matrix.mjs` | |
+| `INKLAB_NO_UPDATE`、`INKLAB_UPDATE`、`INKLAB_NPM_REGISTRY` | `engine-update.mjs`（`INKLAB_NO_UPDATE` 的名字是它导出的 `NO_UPDATE_ENV`，ESLint 守着）、`npm-engine.mjs`；`matrix.mjs` 的 `e2eChildEnv()` 用 `NO_UPDATE_ENV` 让子进程不再查 | |
 | `ADB` | `adb.mjs` 的 `adbBinary()`（唯一读取点，ESLint 守着） | 每次调用现读，不在导入时定死 |
 | `FFMPEG`、`AIUI` | 各只有一处：`device-mirror.mjs`、`device-agent.mjs` | |
 | `XDG_CACHE_HOME`、`AIUI_BIN_DIR` | `device-wifi.mjs`、`install-cli.mjs` | |
@@ -118,7 +119,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `device-api-contract.test.mjs` | 真机页面（`host/device.js`、`host/device-mirror.js`）与服务端路由表（`device-http.mjs`）两端对账：页面里字面量写出的 `/api/device/*` 调用服务端都认得、方法一致；页面发的 `x-inklab-*` 头服务端都读。抽取器是 `support/module-graph.mjs` 的 `deviceCallRoutes`、`deviceHandledRoutes`、`stringLiterals`，带下限断言防失明；服务端有而页面不调的路由不查（T-071） |
 | `imu-shim-contract.test.mjs` | 设备端 IMU 替身（`lib/device-imu/shim.js`）与服务端的协议对账：用真的打包函数暂存调试包，把替身装进本进程（只有引擎传感器类、`WebSocket`、`wx` 是假的），与真的日志解析、录制收集、轨迹烘焙、`attachLive`/`sendLive` 对话——录制行、回放、实时通道里各条消息（服务端发 `play`/`load`/`pose`/`clear`/`error`/`clearError`/`exit`，设备报 `hello`/`session`/`state`/`ended`/`error`/`exit`）、旧版本实例退出。重连、`live-unavailable`、录制行对半分、`speed`/`loop` 节拍不钉（D-034） |
 | `device-ocr.test.mjs`、`device-scenarios.test.mjs` | OCR 编译一次与失败降级；真机场景 JSON 校验、模拟器场景装载边界、对照页配对/转义 |
-| `e2e.test.mjs`、`matrix.test.mjs`、`cli-meta.test.mjs`、`caps-llm.test.mjs` | 命令行取值域取自权威列表（越界时报出全部合法值）；matrix 交给 e2e 子进程的命令行被 `parseE2eArgs` 原样认得；用法串里列出的取值与权威列表一致 |
+| `e2e.test.mjs`、`matrix.test.mjs`、`cli-meta.test.mjs`、`caps-llm.test.mjs` | 命令行取值域取自权威列表（越界时报出全部合法值）；matrix 交给 e2e 子进程的命令行被 `parseE2eArgs` 原样认得、交给它的环境让 `shouldCheck` 判「不查」；用法串里列出的取值与权威列表一致 |
 | `e2e-llm.test.mjs`、`e2e-evidence.test.mjs` | 场景声明与整轮缺省/命令行的合并（命令行 `--llm` 恒赢）、录像键钉到声明的假模型名、`--llm record` 录像带的归桶（同请求后录的盖先录的、`--save-cassette` 顶掉目标）与落盘（版本号取 `CASSETTE_VERSION`、空桶不落、发布包不能写）；场景结论、网络账面（只看 fetch 层、被丢过的账要标出来）、截图落盘与 CDP 分片取图 |
 | `design-tokens.test.mjs` | `theme.css` 之外的样式表没有颜色字面量（`#hex`、`rgb()`/`hsl()` 等函数、颜色名；`players.css`/`workbench-modes.css` 按 Q-001 登记个数）；每个 `var(--x)` 都有人声明（样式表里，或脚本 `style.setProperty`）；两个扫描器各有自测 |
 | `fake-clock.test.mjs` | 测试共用假钟（`support/fake-clock.mjs`）的口径：同刻按登记先后、时间不倒退、负/脏延迟按 0、`tick` 同步 / `advance` 每只之后排空 await 链、`fireNext(lateBy)`、零间隔自我重排时报错而不是死循环；`__tests__` 里没有第二份手写计时器轮（按 `at/due: 时间变量 + 延迟` 的特征扫描，启发式） |
