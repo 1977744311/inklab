@@ -40,7 +40,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | 截图基线与证据 | `lib/shots.mjs`、`lib/stamp.mjs`、`lib/evidence.mjs`、`lib/frame-hash.mjs`、`lib/lighting.mjs`、`lib/recording.mjs` | 指纹输入只在 `stamp.mjs`（兼容面）；像素比对与基线仓库在 `shots.mjs` |
 | 工程来源 | `lib/bundle.mjs`、`lib/aix.mjs`、`lib/node/project-source.mjs` | 哪些文件进引擎包：`bundle.mjs` |
 | 工作台服务 | `lib/node/serve.mjs`、`serve-static.mjs`、`serve-llm.mjs`、`serve-watch.mjs`、`app-config.mjs`、`lib/multiplayer.mjs`、`lib/page-params.mjs`、`lib/node/loopback.mjs` | 装配、入口校验（Host/跨站）、manifest 在 `serve.mjs`；Host 头是不是回环名只在 `loopback.mjs`（serve 的入口校验、真机 HTTP 面、IMU 实时通道 upgrade 共用，ESLint 守着）；文件路由表与路径安全在 `serve-static.mjs`；LLM 配置与转发在 `serve-llm.mjs`；热重载（攒批、忽略表、SSE）在 `serve-watch.mjs`；`inklab.config.json` 校验在 `app-config.mjs`；页面 URL 参数总表与转发名单在 `page-params.mjs`；多玩家的 URL 协议（`playerUrl` 写、`seatCountFromSearch` 读、`playerCount` 校验）在 `multiplayer.mjs` |
-| e2e 跑测 | `lib/node/e2e.mjs`、`e2e-browser.mjs`、`matrix.mjs`、`cli-meta.mjs` | 报告 `last-run.json` 形状在 `e2e.mjs`（matrix 读它）；用法文本在 `cli-meta.mjs`；命令行校验用的取值域各只有一份（用法串里手写的清单由 `cli-meta.test.mjs` 对账）：`--llm` 的 `LLM_MODES`（`caps/llm.mjs`，宿主 `?llm=` 同用）、`--preview`/`--lighting` 的 `PREVIEW_MODES`/`LIGHTING_PROFILES`（`lighting.mjs`）、`--imu` 的 `IMU_MODES`（`imu-build.mjs`）；matrix 交给 e2e 子进程的命令行在 `matrix.mjs` 的 `e2eChildArgs` |
+| e2e 跑测 | `lib/node/e2e.mjs`、`e2e-llm.mjs`、`e2e-evidence.mjs`、`e2e-browser.mjs`、`matrix.mjs`、`cli-meta.mjs` | 命令行入口、页面 URL、跑测编排与报告 `last-run.json` 的形状在 `e2e.mjs`（matrix 读它）；场景声明的 LLM 模式如何变成这一场的配置、`--llm record` 的录像带归桶/钉模型/落盘（版本号取 `CASSETTE_VERSION`）在 `e2e-llm.mjs`；网络账面摘要、单场景结论、截图与录屏落盘在 `e2e-evidence.mjs`；用法文本在 `cli-meta.mjs`；命令行校验用的取值域各只有一份（用法串里手写的清单由 `cli-meta.test.mjs` 对账）：`--llm` 的 `LLM_MODES`（`caps/llm.mjs`，宿主 `?llm=` 同用）、`--preview`/`--lighting` 的 `PREVIEW_MODES`/`LIGHTING_PROFILES`（`lighting.mjs`）、`--imu` 的 `IMU_MODES`（`imu-build.mjs`）；matrix 交给 e2e 子进程的命令行在 `matrix.mjs` 的 `e2eChildArgs` |
 | 引擎管理 | `lib/runtime-lock.mjs`、`lib/node/{paths,engine-store,engine-discovery,engine-update,engine-version,fetch-engine,npm-engine,download}.mjs` | lane 归一化/通道别名/版本比较与 lane 文件名（`LANE_FILES`）在 `runtime-lock.mjs`；本机状态的位置在 `paths.mjs`；清单读写与 lane 的盘上布局在 `engine-store.mjs`；清单只由 `fetch-engine.mjs` 写 |
 | 真机（ADB） | `lib/node/device-*.mjs`、`ws-lite.mjs`、`imu-build.mjs`、`scenario-hooks.mjs`、`lib/device-imu/shim.js`；宿主 `host/device*.js`、`host/head-pad.js` | adb 可执行文件、`adb shell`、设备枚举与「只连着一副眼镜时选谁」在 `adb.mjs`；无线重连与「现在能用的设备」`readyDevices` 在 `device-wifi.mjs`；`/api/device/*` 的 HTTP 面（入口校验、令牌、路由表、录像上传收件）在 `device-http.mjs`；场景装载与对照页在 `device-scenarios.mjs`；OCR 在 `device-ocr.mjs`；会话编排与带 `statusCode` 的 `requestError` 在 `device-service.mjs`；手势按键表在 `device-input.mjs`；锁在 `device-lock.mjs` |
 | 摘要与等待（Node） | `lib/node/hash.mjs` | 单次 sha256/md5 十六进制摘要（`sha256Hex`/`md5Hex`）只在 `hash.mjs`，ESLint 守着；增量哈希（`project-source.snapshotHash`）与按清单声明的算法校验完整性（`npm-engine`）不在此列。Node 侧的等待一律用 `node:timers/promises` 的 `setTimeout` |
@@ -88,9 +88,8 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 
 | 文件 | 行数 | 关注点 |
 | --- | --- | --- |
-| `lib/node/e2e.mjs` | 876 | 参数；LLM 场景计划与录像；页面 URL；网络账面；判定；产物落盘；跑测编排 → T-022 |
 | `lib/node/device-service.mjs` | 568 | 会话/锁；推包；命令；截图与 PNG；录像落盘；场景运行；IMU WebSocket（HTTP 面、OCR、场景装载已拆出；余下共享同一份会话状态，见 D-005） |
-| `lib/node/fetch-engine.mjs` | 438 | CLI；站点/npm 发现；下载同步；清单写入；列表输出 → T-023 |
+| `lib/node/fetch-engine.mjs` | 438 | CLI；站点/npm 发现；下载同步；清单写入；列表输出（同一条流水线，已评估不拆，见 D-013） |
 | `host/inklab/console.js` | 544 | 控制台装配：外观/相机/蓝牙/传感器/IMU/电池 → T-027 |
 
 ## 9. 现有的机器约束
@@ -107,6 +106,7 @@ scripts/*        独立脚本（install-cli）                    → 无仓库�
 | `device-http.test.mjs`、`device-service.test.mjs` | 真机 HTTP 面：入口校验（Host/Origin/cross-site）、令牌、路由表只转认得的字段、请求体上限、错误码映射、录像上传限长限时 |
 | `device-ocr.test.mjs`、`device-scenarios.test.mjs` | OCR 编译一次与失败降级；真机场景 JSON 校验、模拟器场景装载边界、对照页配对/转义 |
 | `e2e.test.mjs`、`matrix.test.mjs`、`cli-meta.test.mjs`、`caps-llm.test.mjs` | 命令行取值域取自权威列表（越界时报出全部合法值）；matrix 交给 e2e 子进程的命令行被 `parseE2eArgs` 原样认得；用法串里列出的取值与权威列表一致 |
+| `e2e-llm.test.mjs`、`e2e-evidence.test.mjs` | 场景声明与整轮缺省/命令行的合并（命令行 `--llm` 恒赢）、录像键钉到声明的假模型名、`--llm record` 录像带的归桶（同请求后录的盖先录的、`--save-cassette` 顶掉目标）与落盘（版本号取 `CASSETTE_VERSION`、空桶不落、发布包不能写）；场景结论、网络账面（只看 fetch 层、被丢过的账要标出来）、截图落盘与 CDP 分片取图 |
 | `host-markup.test.mjs` | 页面里手写的下拉候选项（预览模式、光照、相机、蓝牙、IMU 模式）与代码里的权威列表一一对应、顺序一致；两处传感器下拉列出全部传感器名、不多不少 |
 | `page-params.test.mjs`、`multiplayer.test.mjs` | 代码里读写的每个 URL 参数都登记在 `PAGE_PARAMS`、登记的每个都有人用；切换工作台模式带过去的名单与顺序；座位总数 `seatCountFromSearch` 与写入它的 `playerUrl` 往返一致 |
 | `loopback.test.mjs`、`device-http.test.mjs`、`device-imu.test.mjs`、`serve-security.test.mjs` | 哪些 Host 算本机只有一个答案：`support/loopback-hosts.mjs` 的样本同时喂给 `isLoopbackHost`、真机 HTTP 面、IMU 实时通道 upgrade 与整个服务的入口校验 |

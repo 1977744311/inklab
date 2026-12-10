@@ -26,11 +26,11 @@
 | T-019 | 宿主 UI 重复：主题应用（`prefs.js` vs `device.js`）、`$` 取元素 4 份 | `rg -n "const \$ =" host` | L | L | todo |
 | T-020 | `serve.mjs` 696 行混了静态服务策略、热重载批处理、LLM 配置合并+转发、运行时注册表、设备路由接线；多个纯函数只为单测而导出 | 见 map.md「大模块」 | H | M | done（B07：拆出 `serve-static`/`serve-llm`/`serve-watch`，`serve.mjs` 只剩装配与入口校验；运行时注册表 `loadRuntimeRegistry` 是 serve 独用，留在原处） |
 | T-021 | `device-service.mjs` 839 行：HTTP 路由层、OCR 编译、对照报告、ADB 设备枚举、会话编排同居一文件 | 同上 | H | M | done（B08 收走 ADB 枚举；B09 拆出 HTTP 面 `device-http`、场景与对照页 `device-scenarios`、OCR `device-ocr`，余 567 行是同一份会话状态上的操作，见 D-005） |
-| T-022 | `e2e.mjs` 876 行：参数、LLM 场景计划/录像、产物落盘、编排混在一起 | 同上 | M | M | todo |
-| T-023 | `fetch-engine.mjs` 兼 CLI、站点发现编排、下载同步、清单写入；`engine-update` 为取一个函数动态 import 整个 CLI 模块 | 同上 | M | M | todo |
+| T-022 | `e2e.mjs` 876 行：参数、LLM 场景计划/录像、产物落盘、编排混在一起 | 同上 | M | M | done（B15：拆出 `e2e-llm.mjs`〔场景声明 → 这一场的 LLM 配置、录像带归桶/钉模型/落盘〕与 `e2e-evidence.mjs`〔网络账面摘要、单场景结论、截图与录屏落盘〕，`e2e.mjs` 余 541 行只剩命令行入口、页面 URL 与跑测编排；测试按模块分开。顺带修掉一处单一来源泄漏：落盘的录像带 `version` 此前是字面量 `1`，现在取 `CASSETTE_VERSION`；原先毫无测试的归桶与落盘补了两条） |
+| T-023 | `fetch-engine.mjs` 兼 CLI、站点发现编排、下载同步、清单写入；`engine-update` 为取一个函数动态 import 整个 CLI 模块 | 同上 | M | M | drop（D-013） |
 | T-024 | `device-e2e.onlySerial` 与 `device-service.enable` 各写一遍「只有一副眼镜就自动选」「无线重连」 | `rg -n "soleDeviceSerial\|reconnectRemembered"` | M | M | done（B08：`readyDevices` 一份；`adb.mjs` 收走列设备与单设备选择） |
 | T-025 | 同一语义的小重复：`GRAVITY`/`9.81`、JPEG mime、`SENSOR_NAMES` 与 `TRACE_SENSORS`、`camera-mode`/`bluetooth-mode` 的 normalize 同形 | `rg -n "9\.81\|image/jpeg"` | L | L | done（B10/B11：`SENSOR_NAMES`（原 `TRACE_SENSORS` 与之逐项相同）与 `GRAVITY`（三处各写各的）都进 `caps/contract.mjs`；页面里预览/光照/相机/蓝牙/IMU 模式与传感器名下拉由 `host-markup.test.mjs` 对账；JPEG mime 与两个模式模块的同形 normalize 不合并，见 D-010） |
-| T-026 | 长按镜腿有两份实现（`driver.mjs` 虚拟时钟 / `host/inklab/input.js` 真实时钟） | `rg -n "longPress" lib host` | M | M | todo |
+| T-026 | 长按镜腿有两份实现（`driver.mjs` 虚拟时钟 / `host/inklab/input.js` 真实时钟） | `rg -n "longPress" lib host` | M | M | drop（D-012） |
 | T-052 | 「Host 头是不是回环名」有三份各写各的：serve 的入口校验（端口可有可无、不分大小写）、真机 HTTP 面与 IMU 实时通道 upgrade（各自一份更严的正则：必须带端口、区分大小写）。同一台服务上，`Host: localhost` 能取 manifest，却取不了 `/api/device/status`；这是 DNS 重绑定的防线，不该有三种口径 | `rg -n "localhost" lib/node` | M | L | done（B14：`lib/node/loopback.mjs` 的 `isLoopbackHost` 一份，三处共用；ESLint 禁止别处再写含 `localhost` 的正则字面量。真机两处随之放宽到与主服务一致：带不带端口、大小写都认——放进来的仍只有两个回环名；真机 HTTP 面前面还有 serve 的这道校验，IMU 实时通道的 upgrade 不经 serve 的入口校验、这是它唯一的一层。浏览器在默认端口上发的 Host 不带端口，此前真机接口会拒掉它） |
 | T-027 | 宿主大文件：`console.js`（传感器/蓝牙块）、`stage.js`（`bootStage`）、`device.js`（hybrid 块） | 见 map.md | M | M | todo |
 
@@ -68,6 +68,8 @@
 
 | ID | 事项 | 理由 |
 | --- | --- | --- |
+| D-013 | 拆分 `fetch-engine.mjs`（CLI、站点发现编排、下载同步、清单写入），或把 `engine-update` 的动态 import 改成静态 | 这几步共享同一条「站点 → lane → 清单」流水线与同一组进度/重试提示：拆开要把进度对象、lane 规划结果、清单写入在模块间传来传去，复杂度只是搬家。`engine-update` 的动态 import 是刻意的懒加载——启动服务时不为一次可能用不上的更新检查装载整条下载链——`record` 本身又可注入、测试不依赖它。仅有的重复是文件内四处 `onRetry` 提示闭包（一处是局部的 `retryNotice`，另三处内联：两处 tarball、一处 wasm），改动点只是文案，不构成平行实现；整条下载链由 `fetch-engine.test.mjs`、`download.test.mjs` 钉住，但提示文案只有 glue/wasm 那一处有断言，另外三处没有，为它动刀得不偿失 |
+| D-012 | 合并长按镜腿的两份实现（`lib/driver.mjs` / `host/inklab/input.js`） | 共享的部分已经是单一来源：`TOUCH_LONG_PRESS`（按键、keyup 间隔、唤醒延迟、关键词）两边同取。剩下的是同一个四步序列落在两种不同的时钟模型上——驱动层用注入的 `sleep`/`now` 并记 `stats.waitedMs`（虚拟时间，可确定性断言），宿主用真实 `setTimeout`、模块级 `longPressing` 单飞保护与 `lastStamp`，并经 `sendInput`/`wake` 进证据账。合并只能让一方背着另一方的时钟/并发/记账参数，或把宿主的人为输入也塞进驱动层，复杂度只是搬家 |
 | D-011 | 给 `sleep` 一行式加 ESLint 守卫 | `no-restricted-syntax` 同名规则后者整体覆盖前者：只管 `lib/node` 就得另开一块，把前面所有选择器和 `ignores` 复制一遍（或给浏览器侧那四处一行式各加豁免）；而回归的代价只是「又多一份一行代码」，不涉及兼容面、数据或行为，`node:timers/promises` 又是平台自带的惯用法，评审里一眼可见 |
 | D-010 | 合并 JPEG mime 常量（`browser-camera.mjs` 与 `caps/media.mjs` 各一份）、合并 `camera-mode`/`bluetooth-mode` 两个同形的 normalize | `browser-camera.mjs` 是不依赖别的模块的叶子，为一个字符串常量去 import 整个假媒体实现是倒挂；两个模式模块各二十行、取值域不同，合并成「模式解析器工厂」是为形式统一而新增抽象 |
 | D-009 | 合并 `project-source.walk` 与 `imu-build.walk` | 前者返回工程里**全部**文件的相对路径（排序、含隐藏与依赖目录，由 bundle 规则再筛），后者只收 `.mjs/.js/.ink`、返回绝对路径并跳过隐藏/依赖/测试目录；合并要么加一串选项、要么改变其中一方的结果 |
