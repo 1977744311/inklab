@@ -9,6 +9,17 @@ InkLab 是 Rokid AIUI/Ink 应用的本地工作台与确定性测试框架：浏
 
 ## 2. 分层与依赖方向
 
+```mermaid
+flowchart TB
+  bin["bin/* — 命令行薄壳（5 个）"] --> node["lib/node/* — Node 侧：服务 / e2e / 引擎 / 真机"]
+  node --> lib["lib/*（非 node）— 浏览器与 Node 共用纯逻辑"]
+  lib --> caps["lib/caps/* — 能力模拟器（叶子层）"]
+  host["host/* — 浏览器工作台（静态 ES 模块）"] --> lib
+  host --> caps
+  host --> scenarios["scenarios/* — 内置场景（浏览器侧）"]
+  scripts["scripts/* — 独立脚本（install-cli）"]
+```
+
 ```text
 bin/*            命令行薄壳（5 个）                       → 只依赖 lib/node/*
 lib/node/*       只在 Node 里跑：服务、e2e、引擎获取、真机   → lib/（非 node）与 lib/node/*

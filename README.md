@@ -12,7 +12,7 @@
 
 - **Hot reload** — edit the source and the page reloads automatically via a file watcher.
 - **Runtime lanes side by side** — run the same app on several pinned engine builds at once to compare renders; keyboard and scripted input are mirrored to every lane.
-- **Realistic hardware simulation** — inject speech (ASR/TTS), camera photos, IMU sensor traces (or head motion driven live with the mouse and keyboard), battery levels, BLE devices, network failures and LLM responses (live, recorded or replayed). The simulators intentionally reproduce real-device edge cases (ASR aborting mid-turn, camera shutter delay, sticky sensor permission faults) rather than an idealised contract.
+- **Realistic hardware simulation** — inject speech (ASR/TTS), temple long presses, camera photos, IMU sensor traces (or head motion driven live with the mouse and keyboard), battery levels, BLE devices, network failures and LLM responses (live, recorded or replayed). The simulators intentionally reproduce real-device edge cases (ASR aborting mid-turn, camera shutter delay, sticky sensor permission faults) rather than an idealised contract.
 
   Speech simulation supports both legacy recognition and the streaming transport used by 0.18+ engines. Audio-only capture uses an inert local track and mock PCM frames, without requesting microphone access; transcripts still come from injected text. This verifies application behavior, not acoustic recognition quality.
 - **Automated scenarios and screenshot baselines** — declarative JS scripts (key presses, waits, screenshots, assertions) run interactively in the browser or headless in CI. Baselines carry a fingerprint of the source and engine, so outdated baselines are flagged as `stale` instead of silently passing.
@@ -29,7 +29,7 @@ Projects that declare Widgets expose an **入口** selector in the preview toolb
 You need Node.js 22 or later and Chrome. There are no npm runtime dependencies to install.
 
 ```bash
-git clone --branch v0.3.0 --depth 1 https://github.com/1977744311/inklab.git
+git clone --branch v0.4.0 --depth 1 https://github.com/1977744311/inklab.git
 cd inklab
 npm run install-cli                         # symlink inklab, inklab-e2e and friends into ~/.local/bin
 inklab-engine                               # first run: downloads the latest engines from npm, AIUI Studio and Craft
@@ -46,7 +46,7 @@ The header switches between three modes: **模拟器** (simulator), **USB 真机
 - Automated tests: [writing scenarios](docs/guide.md#写场景) and [running them](docs/guide.md#跑自动化测试).
 - For real glasses, choose **开始调试** (start debugging) or push the app to reserve the selected pair. Only its owner can control it or push on save. **释放真机** (release device) hands it to the next project. Closing the last device tab or stopping InkLab also releases it. [USB setup](docs/device.md)
 
-This quick start uses v0.3.0. For InkLab development, use `main`. [Release notes](https://github.com/1977744311/inklab/releases/tag/v0.3.0) · [Contributing](CONTRIBUTING.md)
+This quick start uses v0.4.0. For InkLab development, use `main`. [Release notes](https://github.com/1977744311/inklab/releases/tag/v0.4.0) · [Contributing](CONTRIBUTING.md)
 
 > The workbench UI and the long-form guides are in Chinese for now.
 
@@ -123,6 +123,7 @@ The long-form documents are in Chinese for now; issues and pull requests in Engl
 - [Guide](docs/guide.md) — starts with a five-minute tour, then the workbench layout, simulated hardware, writing scenarios, running tests and screenshot baselines, engine versions and multiplayer.
 - [Real glasses over USB](docs/device.md) — setup and first steps, pushing debug builds, gestures and mirroring, wireless debugging, device scenarios, mock IMU, app-provided control scripts.
 - [Runtime field notes](docs/runtime-notes.md) — measured engine behaviour and timing rules; check here first when a script does not behave as expected.
+- [Architecture map](docs/architecture/map.md) — module layering, canonical implementations, automated contract tests and public surface.
 
 ## Security
 

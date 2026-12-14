@@ -5,18 +5,51 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
 ### Added
 
+- **Widget preview and E2E testing**: projects declaring `app.json.widgets` get an **入口** selector in the preview toolbar
+  to switch between the home page and 1×1 / 1×2 Widgets (also via `?widget=widgets/name/index`,
+  `inklab-e2e --widget <path>`, or `await __inklab.selectEntry(path)`).
 - A **头部姿态** (head pose) pad in the simulator's sensor controls: drag the glasses inside the circle to turn and
   nod, scroll to tilt, or focus the pad and use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>Q</kbd><kbd>E</kbd>.
   It drives orientation, accelerometer and gyroscope readings of running sensor sessions together, and takes over from a
   playing trace. Orientation can be reported relative to the identity quaternion or in the device's Z-up world frame.
   Scenarios set a pose with `lab.imu.pose({ yaw, pitch, roll })`.
+- The same head pose pad drives real glasses: in the device workbench's live mock-IMU mode it streams the pose to the
+  debug build, which feeds it to the app's sensors at the requested rate until **回到真传感器** or a trace takes over.
 - A **长按** (long press) control in the simulator (button, <kbd>L</kbd>, `{ longPress: true }` scenario step,
   `__inklab.longPress()`): the app receives a `GlobalHook` key pair followed one real second later by a wake-up with keyword
   `assistant`, as measured on an RG1. On real glasses the step runs the touchpad long-press gesture.
-- The same head pose pad drives real glasses: in the device workbench's live mock-IMU mode it streams the pose to the
-  debug build, which feeds it to the app's sensors at the requested rate until **回到真传感器** or a trace takes over.
+- **Exclusive device reservation**: each pair of glasses is reserved for one debugging session at a time (**开始调试** /
+  **释放真机**, or automatically on push, closing the last tab, or stopping InkLab) so parallel workbenches do not conflict.
+- **Automated architecture & contract guardrails**: AST-based module graph checks (layering, no cycles, named imports,
+  browser/Node boundaries, HTML element IDs, zero runtime dependencies), golden compatibility tests for baseline stamps and
+  LLM cassette keys, cross-boundary contract tests (`device-api-contract`, `imu-shim-contract`, `automation-surface`,
+  `design-tokens`, `readme-parity`), and `docs/architecture/` (`map.md`, ADRs).
+
+### Changed
+
+- Decomposed core modules along responsibility boundaries (`serve` → `serve-static`/`serve-llm`/`serve-watch`,
+  `device-service` → `device-http`/`device-ocr`/`device-scenarios`, `e2e` → `e2e-llm`/`e2e-evidence`,
+  `host/inklab/console.js` → camera/bluetooth/sensors panels) and consolidated canonical implementations (`paths`,
+  `engine-store`, `adb`, `reply`, `loopback`, `hash`, `page-params`, `isAixPath`).
+- Removed unused internal exports and redundant legacy response fields (`createInkLabServer().appDir`, top-level
+  `/api/manifest` `appDir`/`input`, `lib/node/cache-path.mjs`, `lib/node/runtime-lock-file.mjs`). Observed downstream
+  imports (including `createInkLabServer({ appDir })`) are preserved and pinned in `PUBLIC_SURFACE`.
+- Updated `docs/assets/workbench.png`, added `docs/assets/head-pose-pad.png`, and added Mermaid architecture diagrams to
+  `docs/guide.md` and `docs/architecture/map.md`.
+
+### Fixed
+
+- Read engine versions from the Ink 0.21 WebAssembly binary layout.
+- Fetch E2E screenshots over CDP in bounded chunks so large captures do not drop the DevTools WebSocket connection.
+- Simulator light/dark theme now persists across reloads (`inklab.theme` uses raw `localStorage` rather than the
+  per-player isolated storage namespace).
+- Invalid `?players=` values on `/` and `/index.html` return `400` with the validation error instead of `500 internal error`.
+- `inklab-engine --list` now validates `cacheDir` stays inside the engine cache root.
+- Replaced literal NUL bytes in `lib/caps/sensors.mjs` with `\0` escapes so git and search tools treat it as text.
 
 ## [0.3.0] - 2026-11-18
 
@@ -216,7 +249,8 @@ All notable changes to this project are documented in this file. The format foll
   it down, and a busy port ends with an error message and exit code 1 instead of an unhandled
   exception.
 
-[Unreleased]: https://github.com/1977744311/inklab/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/1977744311/inklab/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/1977744311/inklab/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/1977744311/inklab/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/1977744311/inklab/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/1977744311/inklab/compare/v0.1.0...v0.1.1
